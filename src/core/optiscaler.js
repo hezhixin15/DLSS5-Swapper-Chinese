@@ -85,6 +85,13 @@ const GPL_AS = 'OptiScaler/licenses/LICENSE.GPL-3.0.txt';
 // one step that still needed GitHub. The same bytes ship with the app, so a
 // verified local archive can be installed with no network at all.
 const BUNDLED_GPL = path.join(__dirname, '..', '..', 'assets', 'OptiScaler-GPL-3.0.txt');
+// The three pinned archives ride inside the installed app, so preparing any
+// build - on a fresh install or after an update - needs no network at all.
+// The downloader stays as the fallback for a copy the app does not carry.
+const BUNDLED_DIR = path.join(__dirname, '..', '..', 'assets', 'optiscaler');
+function bundledArchive(release) {
+  return path.join(BUNDLED_DIR, `OptiScaler-${release.version}.zip`);
+}
 function fail(code, message = code) { return Object.assign(new Error(message), { code }); }
 function validatePayload(root, release = RELEASE) {
   const layout = release.layout;
@@ -123,11 +130,25 @@ async function importArchive(file, cacheRoot, { releases = RELEASES, digest = sh
   }
   return release.version;
 }
+// Copy a bundled archive into the cache under the name ensureOptiScaler reads.
+// Only pinned bytes are accepted, exactly like a download; false means "no
+// usable bundled copy" and the caller falls back to the network.
+async function stageBundled(archive, bundled, sha256) {
+  if (!cached(bundled, sha256)) return false;
+  await fs.promises.mkdir(path.dirname(archive), { recursive: true });
+  const part = `${archive}.part`;
+  await fs.promises.copyFile(bundled, part);
+  await fs.promises.rename(part, archive);
+  return true;
+}
 async function ensureOptiScaler(cacheRoot, version, onProgress) {
   const release = releaseFor(version);
   const base = path.join(path.resolve(cacheRoot), 'components', `OptiScaler-${release.version}`);
   const archive = archiveFor(cacheRoot, release);
-  if (!cached(archive, release.sha256)) await fetchVerified(release.url, release.sha256, archive, { onProgress });
+  if (!cached(archive, release.sha256)
+    && !(await stageBundled(archive, bundledArchive(release), release.sha256))) {
+    await fetchVerified(release.url, release.sha256, archive, { onProgress });
+  }
   // Re-extract verified bytes on every install. The installer below copies an
   // explicit file list, not unknown files that may have appeared in the cache.
   await extractZip(archive, { dir: base });
@@ -266,4 +287,4 @@ async function install(config, log) {
   await saveActiveManifest(gameDir, manifest);
   return manifest;
 }
-module.exports = { RELEASE, RELEASES, releaseFor, LIBRARIES, archiveFor, importArchive, ensureOptiScaler, validatePayload, configure, copyPlan, hookFor, checkConflicts, install };
+module.exports = { RELEASE, RELEASES, releaseFor, LIBRARIES, archiveFor, bundledArchive, stageBundled, importArchive, ensureOptiScaler, validatePayload, configure, copyPlan, hookFor, checkConflicts, install };

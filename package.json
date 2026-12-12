@@ -44,6 +44,9 @@
       "assets/**/*",
       "package.json"
     ],
+    "asarUnpack": [
+      "assets/optiscaler/**"
+    ],
     "extraResources": [
       {
         "from": "payload",
