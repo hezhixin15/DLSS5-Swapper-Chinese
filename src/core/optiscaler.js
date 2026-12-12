@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const extractZip = require('extract-zip');
 const pe = require('./pe');
 const ini = require('./feeder-config');
@@ -80,6 +81,10 @@ const LIBRARIES = [
 ];
 // The GPL text is written under one name whichever build supplied it.
 const GPL_AS = 'OptiScaler/licenses/LICENSE.GPL-3.0.txt';
+// Two builds publish their GPL text beside the archive, and fetching it is the
+// one step that still needed GitHub. The same bytes ship with the app, so a
+// verified local archive can be installed with no network at all.
+const BUNDLED_GPL = path.join(__dirname, '..', '..', 'assets', 'OptiScaler-GPL-3.0.txt');
 function fail(code, message = code) { return Object.assign(new Error(message), { code }); }
 function validatePayload(root, release = RELEASE) {
   const layout = release.layout;
@@ -90,10 +95,38 @@ function validatePayload(root, release = RELEASE) {
     if (!fs.existsSync(safePath(root, rel))) throw fail('errOptiPayload');
   }
 }
+function archiveFor(cacheRoot, release) {
+  return path.join(path.resolve(cacheRoot), 'components', `OptiScaler-${release.version}.zip`);
+}
+function sha256File(file) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    fs.createReadStream(file)
+      .on('data', (chunk) => hash.update(chunk))
+      .on('end', () => resolve(hash.digest('hex')))
+      .on('error', reject);
+  });
+}
+// A copy from anywhere - a cloud drive, a friend, an old download folder -
+// becomes the same pinned archive the downloader would have produced. Only the
+// digest is consulted, so the file may be named anything at all.
+async function importArchive(file, cacheRoot, { releases = RELEASES, digest = sha256File } = {}) {
+  const hash = String(await digest(file)).toLowerCase();
+  const release = releases.find((r) => r.sha256 === hash);
+  if (!release) throw fail('errOptiArchiveUnknown', `Not a recognised OptiScaler archive: ${file}`);
+  const dest = archiveFor(cacheRoot, release);
+  if (path.resolve(file) !== path.resolve(dest)) {
+    await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+    const part = `${dest}.part`;
+    await fs.promises.copyFile(file, part);
+    await fs.promises.rename(part, dest);
+  }
+  return release.version;
+}
 async function ensureOptiScaler(cacheRoot, version, onProgress) {
   const release = releaseFor(version);
   const base = path.join(path.resolve(cacheRoot), 'components', `OptiScaler-${release.version}`);
-  const archive = base + '.zip';
+  const archive = archiveFor(cacheRoot, release);
   if (!cached(archive, release.sha256)) await fetchVerified(release.url, release.sha256, archive, { onProgress });
   // Re-extract verified bytes on every install. The installer below copies an
   // explicit file list, not unknown files that may have appeared in the cache.
@@ -102,7 +135,17 @@ async function ensureOptiScaler(cacheRoot, version, onProgress) {
   // inside. Either way what reaches the game is verified bytes.
   if (release.licenseUrl) {
     const license = path.join(base, 'OptiScaler-GPL-3.0.txt');
-    if (!cached(license, release.licenseHash)) await fetchVerified(release.licenseUrl, release.licenseHash, license);
+    if (!cached(license, release.licenseHash)) {
+      let ok = false;
+      try {
+        await fs.promises.copyFile(BUNDLED_GPL, license);
+        ok = cached(license, release.licenseHash);
+      } catch { /* no bundled text is not fatal - the fetch below is */ }
+      if (!ok) {
+        await fs.promises.rm(license, { force: true }).catch(() => {});
+        await fetchVerified(release.licenseUrl, release.licenseHash, license);
+      }
+    }
   }
   validatePayload(base, release);
   return base;
@@ -223,4 +266,4 @@ async function install(config, log) {
   await saveActiveManifest(gameDir, manifest);
   return manifest;
 }
-module.exports = { RELEASE, RELEASES, releaseFor, LIBRARIES, ensureOptiScaler, validatePayload, configure, copyPlan, hookFor, checkConflicts, install };
+module.exports = { RELEASE, RELEASES, releaseFor, LIBRARIES, archiveFor, importArchive, ensureOptiScaler, validatePayload, configure, copyPlan, hookFor, checkConflicts, install };
