@@ -890,7 +890,7 @@ ipcMain.handle('library', () => {
   const games = found.games.concat(
     state.manual
       .filter((dir) => fs.existsSync(dir))
-      .map((dir) => ({ launcher: 'Added by hand', id: null, name: path.basename(dir), dir, poster: null }))
+      .map((dir) => ({ launcher: 'Added by hand', id: null, name: art.nameForFolder(dir), dir, poster: null }))
   );
 
   const hidden = new Set(state.hidden.map((d) => d.toLowerCase()));
@@ -1306,7 +1306,10 @@ ipcMain.handle('art-status', () => ({ available: art.available() }));
 // 5: the store's own header URL is now preferred over the hand-built path,
 // which 404s for apps whose art only exists under a content hash - so every
 // game cached as having no banner has to be looked at again.
-const ART_RULES = 5;
+// 6: manual entries now take their name from the folder above a build tag
+// (_retail_, _forever_), and one-word names only match a title outright -
+// records cached under 5 can hold another game's art and must be refetched.
+const ART_RULES = 6;
 
 // A record with neither shape is not artwork, it is a failed download that got
 // written down. Returning it would stop every later launch from trying again.
