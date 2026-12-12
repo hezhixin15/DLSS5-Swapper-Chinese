@@ -74,6 +74,9 @@ test('Vulkan keeps identified DXVK proxies while unknown, wrong-bitness and Dire
 test('Only the allow-listed destinations can be opened', () => {
   assert.equal(projectUrl('github'), 'https://github.com/rakanki911/DLSS5-Swapper');
   assert.equal(projectUrl('releases'), 'https://github.com/rakanki911/DLSS5-Swapper/releases/latest');
-  assert.equal(projectUrl('pan123'), 'https://1818284482.share.123pan.cn/123pan/hiJ3jv-xuTw');
+  assert.equal(projectUrl('panBaidu'), 'https://pan.baidu.com/s/1Xf_STLZMwyrVWU2Wkb-zzg?pwd=1234');
+  assert.equal(projectUrl('panQuark'), 'https://pan.quark.cn/s/d9841df3d4a3');
+  assert.equal(projectUrl('pan139'), 'https://yun.139.com/shareweb/#/w/i/2zwShxe2GsCg3');
+  assert.equal(projectUrl('pan123'), null);
   for (const key of ['__proto__', 'constructor', 'file:///C:/Windows', 'javascript:alert(1)', 'https://example.com', null, {}]) assert.equal(projectUrl(key), null);
 });

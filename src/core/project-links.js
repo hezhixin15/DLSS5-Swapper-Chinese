@@ -8,7 +8,9 @@ const links = Object.freeze({
   zhGithub: 'https://github.com/hezhixin15/DLSS5-Swapper-Chinese',
   zhReleases: 'https://github.com/hezhixin15/DLSS5-Swapper-Chinese/releases/latest',
   zhGitee: 'https://gitee.com/hezhixin15/DLSS5-Swapper-Chinese',
-  pan123: 'https://1818284482.share.123pan.cn/123pan/hiJ3jv-xuTw'
+  panBaidu: 'https://pan.baidu.com/s/1Xf_STLZMwyrVWU2Wkb-zzg?pwd=1234',
+  panQuark: 'https://pan.quark.cn/s/d9841df3d4a3',
+  pan139: 'https://yun.139.com/shareweb/#/w/i/2zwShxe2GsCg3'
 });
 function projectUrl(key) {
   return typeof key === 'string' && Object.hasOwn(links, key) ? links[key] : null;
