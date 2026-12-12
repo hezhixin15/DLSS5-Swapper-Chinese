@@ -47,6 +47,7 @@ const antiCheatState = () => ({
 // start stays quiet. The update suite supplies a newer answer when it wants one.
 let updateAnswer = { current: 'test', latest: 'test', newer: false, tag: null, asset: null, signed: false, notes: null };
 let progressListener = null;
+let jobListener = null;
 const updateDownloads = [];
 const games = [
   ['Euro Truck Simulator', 'DirectX 12', '2.2.16', true],
@@ -168,5 +169,6 @@ contextBridge.exposeInMainWorld('lab', {
   // bar can be checked against the state it would actually be sent.
   onWindowState: (fn) => { windowStateHandlers.push(fn); },
   testWindowState: (maximized) => { windowStateHandlers.forEach((fn) => fn(maximized)); },
-  onJob: () => {}
+  onJob: (fn) => { jobListener = fn; },
+  testJob: (event) => { if (jobListener) jobListener(event); }
 });

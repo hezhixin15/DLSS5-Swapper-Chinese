@@ -64,6 +64,7 @@ add({ code: 'zh-TW', label: 'Chinese (Traditional)', native: '繁體中文', dir
   hideTitle: '隱藏這款遊戲？',
   hideConfirm: (name) => `要從清單中隱藏 ${name} 嗎？磁碟上的內容不會變更，已安裝的檔案也會保留。稍後可以在設定中重新顯示。`,
   optiDownloading: '正在下載並驗證 OptiScaler…', optiVerified: '已驗證 OptiScaler 官方版本。',
+  optiProgress: (bar, percent, got, total) => `正在下載 OptiScaler… ${percent}% ${bar} ${got} / ${total} MB`,
   backendSwitching: '正在儲存設定並切換後端…', backendRecovered: '已復原中斷的切換。',
   copyLog: '複製日誌', copyHistory: '複製紀錄', copied: '已複製到剪貼簿', saveDiagnostics: '儲存診斷資訊',
   notesTitle: '關於這款遊戲的說明', notesWarning: '警告——安裝前請先閱讀',

@@ -1191,11 +1191,34 @@ window.lab.onUpdateProgress?.((p) => {
   if (typeof p?.percent === 'number' && !$('updateDownload').classList.contains('hidden')) setUpdateProgress(p.percent, p.host);
 });
 
-function jobLog(line) {
-  jobLines.push(line);
+function renderJob() {
   const box = document.querySelector('.job');
   if (box) { box.textContent = jobLines.join('\n'); box.scrollTop = box.scrollHeight; }
   if ($('copyJob')) $('copyJob').disabled = jobLines.length === 0;
+}
+function jobLog(line) {
+  jobLines.push(line);
+  renderJob();
+}
+
+// The OptiScaler archive is 125 MB from GitHub, and a single static line read
+// as a freeze for the whole ten-minute attempt. One line is rewritten in
+// place: a text bar, the percentage, and megabytes moved so far.
+let progressLineAt = -1;
+function jobProgress({ received = 0, total = 0 } = {}) {
+  const percent = total ? Math.min(100, Math.floor((received / total) * 100)) : 0;
+  const cells = 24;
+  const filled = total ? Math.round((percent / 100) * cells) : 0;
+  const bar = total ? '█'.repeat(filled) + '░'.repeat(cells - filled) : '';
+  const mb = (bytes) => (bytes / 1048576).toFixed(1);
+  const line = t('optiProgress', bar, percent, mb(received), mb(total));
+  if (progressLineAt < 0 || progressLineAt >= jobLines.length) {
+    jobLines.push(line);
+    progressLineAt = jobLines.length - 1;
+  } else {
+    jobLines[progressLineAt] = line;
+  }
+  renderJob();
 }
 
 async function openSheet(dir, keepLog = false) {
@@ -1203,7 +1226,7 @@ async function openSheet(dir, keepLog = false) {
   const g = state.games.find((x) => x.dir === dir);
   if (!g) return;
   sheetGame = g;
-  if (!keepLog) jobLines = [];
+  if (!keepLog) { jobLines = []; progressLineAt = -1; }
 
   $('overlay').classList.remove('hidden');
   $('sheet').innerHTML = '<div class="pad" style="color:var(--dim)">Reading the folder…</div>';
@@ -1854,9 +1877,13 @@ document.addEventListener('keydown', (e) => {
 // ones that become DirectX 11 inside dgVoodoo (#343).
 const RESHADE_PROXY_APIS = ['dxgi', 'd3d8', 'd3d9', 'ddraw'];
 const SPOKEN_JOB_CODES = new Set(['historySaveWarning', 'driverNeuralFault', 'oldShaderCompiler', 'overlaySkipped', 'feedVkLayerReady', 'neuralModelKept', 'rivalConsumerSetAside', 'overlayNotForRoute', 'multipassNext', 'forwarderRetired', 'optiDownloading', 'optiVerified', 'restoreRecovered']);
-window.lab.onJob((e) => jobLog(SPOKEN_JOB_CODES.has(e.code)
-  ? t(e.code, ...Object.values(e.params || {}))
-  : `${e.code} ${JSON.stringify(e.params)}`));
+window.lab.onJob((e) => {
+  if (e.code === 'optiDownloading') progressLineAt = -1;
+  if (e.code === 'optiProgress') return jobProgress(e.params || {});
+  jobLog(SPOKEN_JOB_CODES.has(e.code)
+    ? t(e.code, ...Object.values(e.params || {}))
+    : `${e.code} ${JSON.stringify(e.params)}`);
+});
 
 const zone = $('dropZone');
 ['dragenter', 'dragover'].forEach((n) => zone.addEventListener(n, (e) => { e.preventDefault(); zone.classList.add('over'); }));

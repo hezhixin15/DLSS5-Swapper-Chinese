@@ -266,6 +266,24 @@ app.whenReady().then(async () => {
   assert.equal(await run(`$('backendChoice').disabled && $('doRestore').disabled`), true);
   await run(`$('doInstall').click()`);
   assert.equal(await run(`window.lab.testInstallCalls().length`), 1);
+  // The OptiScaler archive is 125 MB from GitHub and the window used to show
+  // one static line for the whole attempt. The bar rewrites its own line:
+  // text bar, percentage, and megabytes moved so far.
+  await run(`window.lab.testJob({ code: 'optiDownloading', params: {} }); window.lab.testJob({ code: 'optiProgress', params: { received: 46 * 1048576, total: 125 * 1048576 } })`);
+  assert.match(await run(`$('job').textContent`), /Downloading OptiScaler… 36% █{9}░{15} 46\.0 \/ 125\.0 MB/);
+  await run(`window.lab.testJob({ code: 'optiProgress', params: { received: 100 * 1048576, total: 125 * 1048576 } })`);
+  assert.match(await run(`$('job').textContent`), /80% █{19}░{5}/);
+  assert.equal(await run(`$('job').textContent.split('\\n').filter(line => line.includes('█')).length`), 1,
+    'the bar rewrites its line rather than piling one per update');
+  await run(`window.lab.testJob({ code: 'optiProgress', params: { received: 125 * 1048576, total: 125 * 1048576 } })`);
+  assert.match(await run(`$('job').textContent`), /100% █{24} 125\.0 \/ 125\.0 MB/);
+  await run(`$('job').scrollIntoView({ block: 'center' }); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  fs.writeFileSync(path.join(output, 'opti-progress-en.png'), (await win.webContents.capturePage()).toPNG());
+  await run(`applyLang('zh'); window.lab.testJob({ code: 'optiProgress', params: { received: 60 * 1048576, total: 125 * 1048576 } }); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  assert.match(await run(`$('job').textContent`), /正在下载 OptiScaler… 48% /);
+  await run(`$('job').scrollIntoView({ block: 'center' }); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  fs.writeFileSync(path.join(output, 'opti-progress-zh.png'), (await win.webContents.capturePage()).toPNG());
+  await run(`applyLang('en')`);
   await run(`window.lab.testFinishInstall(); new Promise(resolve => setTimeout(resolve, 500))`);
   await sheetReady();
   assert.equal(await run(`window.lab.testInstallCalls()[0].route`), 'optiscaler');

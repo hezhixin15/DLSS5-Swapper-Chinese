@@ -1823,7 +1823,15 @@ ipcMain.handle('install', (event, dir, exePath, requestedRoute, requestedApi) =>
     const wanted = (loadState().optiscalerVersion || {})[path.resolve(dir).toLowerCase()];
     const release = optiscaler.releaseFor(wanted);
     optiVersion = release.version;
-    try { optiRoot = await optiscaler.ensureOptiScaler(app.getPath('userData'), release.version); }
+    // Four bar updates a second is plenty; the final byte always goes out.
+    let lastProgressAt = 0;
+    const onProgress = (received, total) => {
+      const now = Date.now();
+      if (now - lastProgressAt < 400 && received !== total) return;
+      lastProgressAt = now;
+      send({ code: 'optiProgress', params: { received, total } });
+    };
+    try { optiRoot = await optiscaler.ensureOptiScaler(app.getPath('userData'), release.version, onProgress); }
     catch (err) { return { ok: false, code: componentCode(err, 'errOptiDownload'), message: err.message }; }
     send({ code: 'optiVerified', params: { version: release.version } });
   }

@@ -90,11 +90,11 @@ function validatePayload(root, release = RELEASE) {
     if (!fs.existsSync(safePath(root, rel))) throw fail('errOptiPayload');
   }
 }
-async function ensureOptiScaler(cacheRoot, version) {
+async function ensureOptiScaler(cacheRoot, version, onProgress) {
   const release = releaseFor(version);
   const base = path.join(path.resolve(cacheRoot), 'components', `OptiScaler-${release.version}`);
   const archive = base + '.zip';
-  if (!cached(archive, release.sha256)) await fetchVerified(release.url, release.sha256, archive);
+  if (!cached(archive, release.sha256)) await fetchVerified(release.url, release.sha256, archive, { onProgress });
   // Re-extract verified bytes on every install. The installer below copies an
   // explicit file list, not unknown files that may have appeared in the cache.
   await extractZip(archive, { dir: base });
