@@ -21,10 +21,6 @@ let detectedApi = { api: 'dxgi', apiLabel: 'DirectX 12', bitness: 64 };
 let apiSaveFailure = false;
 let projectLinkFailure = false;
 const projectLinks = [];
-let optiPrepareResult = { ok: true, version: '0.2.0-patch1' };
-let optiImportResult = { ok: true, version: '0.1.1.5-dlssnr' };
-const optiPrepareCalls = [];
-let optiImportCalls = 0;
 let clearCacheCalls = 0;
 let clearCacheResult = null;
 // The guide covers the app while it is open, so the filters suite runs with it
@@ -125,12 +121,6 @@ contextBridge.exposeInMainWorld('lab', {
     current: '0.2.0-patch1'
   }),
   setOptiscalerBuild: async (_dir, version) => version,
-  optiPrepare: async (dir) => { optiPrepareCalls.push(dir); return optiPrepareResult; },
-  optiImport: async () => { optiImportCalls++; return optiImportResult; },
-  testOptiPrepareResult: value => { optiPrepareResult = value; },
-  testOptiImportResult: value => { optiImportResult = value; },
-  testOptiPrepareCalls: () => optiPrepareCalls,
-  testOptiImportCalls: () => optiImportCalls,
   testDetectedApi: value => { detectedApi = value; },
   setPoster: async dir => { gameActionCalls.push({ action: 'poster', dir }); return 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'; },
   hide: async dir => { gameActionCalls.push({ action: 'hide', dir }); return true; },

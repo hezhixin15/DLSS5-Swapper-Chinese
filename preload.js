@@ -34,8 +34,6 @@ contextBridge.exposeInMainWorld('lab', {
   driverNeuralFault: () => ipcRenderer.invoke('driver-neural-fault'),
   optiscalerBuilds: (dir) => ipcRenderer.invoke('optiscaler-builds', dir),
   setOptiscalerBuild: (dir, version) => ipcRenderer.invoke('set-optiscaler-build', dir, version),
-  optiPrepare: (dir) => ipcRenderer.invoke('opti-prepare', dir),
-  optiImport: () => ipcRenderer.invoke('opti-import'),
   acknowledgeDriver: (names) => ipcRenderer.invoke('acknowledge-driver', names),
   setTrayLabels: (labels) => ipcRenderer.invoke('set-tray-labels', labels),
   setTutorial: (outcome) => ipcRenderer.invoke('set-tutorial', outcome),

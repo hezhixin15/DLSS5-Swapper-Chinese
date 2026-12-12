@@ -978,12 +978,7 @@ function installOptions(d, pick, dir) {
         <option value="dxgi"${pick.reshadeProxy !== 'd3d11' ? ' selected' : ''}>dxgi.dll</option>
         <option value="d3d11"${pick.reshadeProxy === 'd3d11' ? ' selected' : ''}>d3d11.dll</option>
       </select></label>` : ''}
-      ${opti ? `<label><span>${t('fOptiBuild')}</span><select id="optiBuild"></select></label>
-      <div class="opti-source">
-        <button type="button" class="ghost sm" id="optiDownload">${t('optiGetGithub')}</button>
-        <button type="button" class="ghost sm" id="optiCloud">${t('optiGetCloud')}</button>
-        <button type="button" class="ghost sm" id="optiImport">${t('optiGetLocal')}</button>
-      </div>` : ''}
+      ${opti ? `<label><span>${t('fOptiBuild')}</span><select id="optiBuild"></select></label>` : ''}
     </div>
     ${notesBox([
       `<div class="emu-note" id="apiHint"><span>${t('apiOverrideHint')}</span>${api.api === 'vulkan' && !opti ? `<span>${t('apiVulkanHint')}</span>` : ''}</div>`,
@@ -1384,7 +1379,6 @@ async function openSheet(dir, keepLog = false) {
       };
     }).catch(() => buildSelect.closest('label')?.remove());
   }
-  wireOptiSources(dir);
   const routeSelect = $('routeChoice');
   if (routeSelect) routeSelect.onchange = () => { routeChoice.set(dir, routeSelect.value); openSheet(dir, true); };
   const backendSelect = $('backendChoice');
@@ -1396,54 +1390,6 @@ async function openSheet(dir, keepLog = false) {
   };
   $('doInstall').onclick = () => runJob('install', dir);
   $('doRestore').onclick = () => runJob('restore', dir);
-}
-
-// The archive can arrive three ways: fetched from GitHub here, taken from the
-// maintainer's cloud drive (opened in the browser), or imported from a file
-// the person already has. Whichever way, only pinned bytes are ever accepted.
-function wireOptiSources(dir) {
-  const download = $('optiDownload');
-  if (!download) return;
-  const buttons = ['optiDownload', 'optiCloud', 'optiImport'].map((id) => $(id)).filter(Boolean);
-  const setBusy = (busy) => buttons.forEach((button) => { button.disabled = busy; });
-
-  download.onclick = async () => {
-    setBusy(true);
-    progressLineAt = -1;
-    try {
-      const result = await window.lab.optiPrepare(dir);
-      if (!result || !result.ok) jobLog(t((result && result.code) || 'errOptiDownload'));
-    } catch (error) { jobLog(error.message); }
-    finally { setBusy(false); }
-  };
-
-  $('optiCloud').onclick = async () => {
-    const go = await ask({
-      icon: 'question', tone: 'accent',
-      title: t('optiCloudTitle'), body: t('optiCloudBody'),
-      confirm: t('optiCloudGo'), cancel: t('cancel')
-    });
-    if (!go) return;
-    let opened = false;
-    try { opened = await window.lab.openProject('optiCloud'); } catch { opened = false; }
-    if (!opened) jobLog(t('errOptiCloudUnset'));
-  };
-
-  $('optiImport').onclick = async () => {
-    setBusy(true);
-    try {
-      const result = await window.lab.optiImport();
-      if (!result || result.cancelled) return;
-      if (!result.ok) { jobLog(t(result.code || 'errOptiArchiveUnknown')); return; }
-      // The file names its own build. Make it the game's choice, or the
-      // install would fetch a different one and ignore the file just imported.
-      await window.lab.setOptiscalerBuild(dir, result.version);
-      const select = $('optiBuild');
-      if (select && Array.from(select.options).some((option) => option.value === result.version)) select.value = result.version;
-      jobLog(t('optiReady', result.version));
-    } catch (error) { jobLog(error.message); }
-    finally { setBusy(false); }
-  };
 }
 
 function wireExePicker(dir) {

@@ -2,7 +2,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const extractZip = require('extract-zip');
 const pe = require('./pe');
 const ini = require('./feeder-config');
@@ -104,31 +103,6 @@ function validatePayload(root, release = RELEASE) {
 }
 function archiveFor(cacheRoot, release) {
   return path.join(path.resolve(cacheRoot), 'components', `OptiScaler-${release.version}.zip`);
-}
-function sha256File(file) {
-  return new Promise((resolve, reject) => {
-    const hash = crypto.createHash('sha256');
-    fs.createReadStream(file)
-      .on('data', (chunk) => hash.update(chunk))
-      .on('end', () => resolve(hash.digest('hex')))
-      .on('error', reject);
-  });
-}
-// A copy from anywhere - a cloud drive, a friend, an old download folder -
-// becomes the same pinned archive the downloader would have produced. Only the
-// digest is consulted, so the file may be named anything at all.
-async function importArchive(file, cacheRoot, { releases = RELEASES, digest = sha256File } = {}) {
-  const hash = String(await digest(file)).toLowerCase();
-  const release = releases.find((r) => r.sha256 === hash);
-  if (!release) throw fail('errOptiArchiveUnknown', `Not a recognised OptiScaler archive: ${file}`);
-  const dest = archiveFor(cacheRoot, release);
-  if (path.resolve(file) !== path.resolve(dest)) {
-    await fs.promises.mkdir(path.dirname(dest), { recursive: true });
-    const part = `${dest}.part`;
-    await fs.promises.copyFile(file, part);
-    await fs.promises.rename(part, dest);
-  }
-  return release.version;
 }
 // Copy a bundled archive into the cache under the name ensureOptiScaler reads.
 // Only pinned bytes are accepted, exactly like a download; false means "no
@@ -287,4 +261,4 @@ async function install(config, log) {
   await saveActiveManifest(gameDir, manifest);
   return manifest;
 }
-module.exports = { RELEASE, RELEASES, releaseFor, LIBRARIES, archiveFor, bundledArchive, stageBundled, importArchive, ensureOptiScaler, validatePayload, configure, copyPlan, hookFor, checkConflicts, install };
+module.exports = { RELEASE, RELEASES, releaseFor, LIBRARIES, archiveFor, bundledArchive, stageBundled, ensureOptiScaler, validatePayload, configure, copyPlan, hookFor, checkConflicts, install };

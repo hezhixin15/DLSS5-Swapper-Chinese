@@ -1219,42 +1219,6 @@ ipcMain.handle('set-optiscaler-build', (_event, dir, version) => {
   return chosen;
 });
 
-// Getting the pinned archive here without the installer's own download: fetch
-// it now for the build this game names, or import a copy the person already
-// has (a cloud drive, a friend, an old download folder). Both land where
-// ensureOptiScaler looks first, so the install that follows needs no network.
-ipcMain.handle('opti-prepare', (event, dir) => exclusiveMutation(async () => {
-  const wanted = (loadState().optiscalerVersion || {})[path.resolve(String(dir || '')).toLowerCase()];
-  const release = optiscaler.releaseFor(wanted);
-  const send = (payload) => event.sender.send('job', payload);
-  send({ code: 'optiDownloading', params: {} });
-  let lastProgressAt = 0;
-  const onProgress = (received, total) => {
-    const now = Date.now();
-    if (now - lastProgressAt < 400 && received !== total) return;
-    lastProgressAt = now;
-    send({ code: 'optiProgress', params: { received, total } });
-  };
-  try { await optiscaler.ensureOptiScaler(app.getPath('userData'), release.version, onProgress); }
-  catch (err) { return { ok: false, code: componentCode(err, 'errOptiDownload'), message: err.message }; }
-  send({ code: 'optiVerified', params: { version: release.version } });
-  return { ok: true, version: release.version };
-}));
-
-ipcMain.handle('opti-import', () => exclusiveMutation(async () => {
-  const picked = await dialog.showOpenDialog(win, {
-    title: 'OptiScaler archive',
-    filters: [{ name: 'OptiScaler archive', extensions: ['zip'] }],
-    properties: ['openFile']
-  });
-  if (picked.canceled || !picked.filePaths[0]) return { ok: false, cancelled: true };
-  try {
-    return { ok: true, version: await optiscaler.importArchive(picked.filePaths[0], app.getPath('userData')) };
-  } catch (err) {
-    return { ok: false, code: err.code || 'errOptiArchiveUnknown', message: err.message };
-  }
-}));
-
 ipcMain.handle('addons', () => addonLibrary());
 
 // Switching one on leaves the others alone. The single exception is a build

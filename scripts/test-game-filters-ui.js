@@ -260,36 +260,21 @@ app.whenReady().then(async () => {
   assert.match(await run(`$('doInstall').textContent`), /OptiScaler/);
   assert.match(await run(`$('backendHint').textContent`), /RTX 50/);
   await run(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  // The three pinned builds ride inside the installer, so the sheet offers
+  // only the build picker - no GitHub, cloud or import buttons that would
+  // send anyone to the network.
+  const buildsReady = () => run(`new Promise(resolve => { const check = () => { const select = $('optiBuild'); return select && select.options.length === 3 ? resolve() : setTimeout(check, 15); }; check(); })`);
+  await buildsReady();
+  assert.equal(await run(`Boolean($('optiDownload') || $('optiCloud') || $('optiImport'))`), false);
+  assert.equal(await run(`$('optiBuild').value`), '0.2.0-patch1');
   fs.writeFileSync(path.join(output, 'optiscaler-en.png'), (await win.webContents.capturePage()).toPNG());
-  // The pinned archive can arrive three ways: fetched from GitHub here, from
-  // the maintainer's cloud drive (browser), or from a file already downloaded.
-  assert.equal(await run(`Boolean($('optiDownload') && $('optiCloud') && $('optiImport'))`), true);
-  assert.equal(await run(`$('optiImport').textContent`), 'Import local file');
-  await run(`$('optiImport').scrollIntoView({ block: 'center' }); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-  fs.writeFileSync(path.join(output, 'opti-sources-en.png'), (await win.webContents.capturePage()).toPNG());
-  // A file from anywhere is accepted by its digest, and the build it names
-  // becomes the game's choice so the install uses the imported copy.
-  await run(`$('optiImport').click()`);
-  await run(`new Promise(resolve => { const check = () => window.lab.testOptiImportCalls() ? resolve() : setTimeout(check, 15); check(); })`);
-  assert.match(await run(`$('job').textContent`), /Verified: OptiScaler 0\.1\.1\.5-dlssnr is ready/);
-  assert.equal(await run(`$('optiBuild').value`), '0.1.1.5-dlssnr');
-  // The cloud button explains the import step before it opens the browser.
-  await run(`$('optiCloud').click()`);
-  assert.equal(await run(`Boolean(document.querySelector('.ask[open]'))`), true);
-  assert.match(await run(`document.querySelector('.ask-copy p').textContent`), /Import local file/);
-  await run(`document.querySelector('.ask [data-ask="confirm"]').click()`);
-  await run(`new Promise(resolve => setTimeout(resolve, 50))`);
-  assert.equal(await run(`window.lab.testProjectLinks().at(-1)`), 'optiCloud');
-  // Asking for the GitHub copy leaves the install to the ordinary button.
-  await run(`$('optiDownload').click()`);
-  await run(`new Promise(resolve => { const check = () => window.lab.testOptiPrepareCalls().length ? resolve() : setTimeout(check, 15); check(); })`);
-  assert.equal(await run(`window.lab.testOptiPrepareCalls().length`), 1);
-  // The same row in the Chinese edition, through a fresh render.
+  // The same picker in the Chinese edition, through a fresh render.
   await run(`applyLang('zh'); openSheet(state.games[0].dir, true)`);
   await sheetReady();
-  assert.equal(await run(`$('optiImport').textContent`), '导入本地文件');
-  await run(`$('optiDownload').scrollIntoView({ block: 'center' }); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-  fs.writeFileSync(path.join(output, 'opti-sources-zh.png'), (await win.webContents.capturePage()).toPNG());
+  await buildsReady();
+  assert.equal(await run(`$('optiBuild').closest('label').querySelector('span').textContent`), 'OptiScaler 版本');
+  await run(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  fs.writeFileSync(path.join(output, 'optiscaler-zh.png'), (await win.webContents.capturePage()).toPNG());
   await run(`applyLang('en'); openSheet(state.games[0].dir, true)`);
   await sheetReady();
   await run(`window.lab.testHoldInstall(); $('doInstall').click()`);
