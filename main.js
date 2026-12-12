@@ -890,7 +890,7 @@ ipcMain.handle('library', () => {
   const games = found.games.concat(
     state.manual
       .filter((dir) => fs.existsSync(dir))
-      .map((dir) => ({ launcher: 'Added by hand', id: null, name: path.basename(dir), dir, poster: null }))
+      .map((dir) => ({ launcher: 'Added by hand', id: null, name: art.nameForFolder(dir), dir, poster: null }))
   );
 
   const hidden = new Set(state.hidden.map((d) => d.toLowerCase()));
@@ -1306,7 +1306,10 @@ ipcMain.handle('art-status', () => ({ available: art.available() }));
 // 5: the store's own header URL is now preferred over the hand-built path,
 // which 404s for apps whose art only exists under a content hash - so every
 // game cached as having no banner has to be looked at again.
-const ART_RULES = 5;
+// 6: manual entries now take their name from the folder above a build tag
+// (_retail_, _forever_), and one-word names only match a title outright -
+// records cached under 5 can hold another game's art and must be refetched.
+const ART_RULES = 6;
 
 // A record with neither shape is not artwork, it is a failed download that got
 // written down. Returning it would stop every later launch from trying again.
@@ -1820,7 +1823,15 @@ ipcMain.handle('install', (event, dir, exePath, requestedRoute, requestedApi) =>
     const wanted = (loadState().optiscalerVersion || {})[path.resolve(dir).toLowerCase()];
     const release = optiscaler.releaseFor(wanted);
     optiVersion = release.version;
-    try { optiRoot = await optiscaler.ensureOptiScaler(app.getPath('userData'), release.version); }
+    // Four bar updates a second is plenty; the final byte always goes out.
+    let lastProgressAt = 0;
+    const onProgress = (received, total) => {
+      const now = Date.now();
+      if (now - lastProgressAt < 400 && received !== total) return;
+      lastProgressAt = now;
+      send({ code: 'optiProgress', params: { received, total } });
+    };
+    try { optiRoot = await optiscaler.ensureOptiScaler(app.getPath('userData'), release.version, onProgress); }
     catch (err) { return { ok: false, code: componentCode(err, 'errOptiDownload'), message: err.message }; }
     send({ code: 'optiVerified', params: { version: release.version } });
   }

@@ -232,8 +232,8 @@ app.whenReady().then(async () => {
   assert.equal(await run(`$('apiChoice').value`), 'auto', 'failed save does not claim the choice was saved');
   assert.equal(await run(`$('job').textContent.includes(t('errApiSave'))`), true);
   await run(`window.lab.testApiSaveFailure(false); window.lab.testDetectedApi({ api: 'dxgi', apiLabel: 'DirectX 12', bitness: 64 }); closeSheet(); applyLang('en'); show('about')`);
-  for (const value of ['github', 'zhGithub', 'zhGitee']) await run(`document.querySelector('[data-project="${value}"]').click()`);
-  assert.deepEqual(await run(`window.lab.testProjectLinks()`), ['github', 'zhGithub', 'zhGitee']);
+  for (const value of ['github', 'zhGithub', 'zhGitee', 'panBaidu', 'panQuark', 'pan139']) await run(`document.querySelector('[data-project="${value}"]').click()`);
+  assert.deepEqual(await run(`window.lab.testProjectLinks()`), ['github', 'zhGithub', 'zhGitee', 'panBaidu', 'panQuark', 'pan139']);
   assert.equal(await run(`$('projectLinkError').classList.contains('hidden')`), true);
   await run(`window.lab.testProjectLinkFailure(true); document.querySelector('[data-project="zhGithub"]').click()`);
   assert.equal(await run(`$('projectLinkError').classList.contains('hidden')`), false);
@@ -243,6 +243,7 @@ app.whenReady().then(async () => {
   await run(`applyLang('zh'); show('about'); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
   assert.match(await run(`document.querySelector('[data-project="zhGithub"]').textContent`), /前往中文增强版 GitHub 仓库/);
   assert.match(await run(`document.querySelector('[data-project="zhGitee"]').textContent`), /前往中文增强版 Gitee 仓库/);
+  assert.match(await run(`document.querySelector('[data-project="panBaidu"]').textContent`), /百度网盘（提取码 1234）/);
   fs.writeFileSync(path.join(output, 'about-links-zh.png'), (await win.webContents.capturePage()).toPNG());
 
   // The backend selector is opt-in: changing the control must not install.
@@ -259,12 +260,46 @@ app.whenReady().then(async () => {
   assert.match(await run(`$('doInstall').textContent`), /OptiScaler/);
   assert.match(await run(`$('backendHint').textContent`), /RTX 50/);
   await run(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  // The three pinned builds ride inside the installer, so the sheet offers
+  // only the build picker - no GitHub, cloud or import buttons that would
+  // send anyone to the network.
+  const buildsReady = () => run(`new Promise(resolve => { const check = () => { const select = $('optiBuild'); return select && select.options.length === 3 ? resolve() : setTimeout(check, 15); }; check(); })`);
+  await buildsReady();
+  assert.equal(await run(`Boolean($('optiDownload') || $('optiCloud') || $('optiImport'))`), false);
+  assert.equal(await run(`$('optiBuild').value`), '0.2.0-patch1');
   fs.writeFileSync(path.join(output, 'optiscaler-en.png'), (await win.webContents.capturePage()).toPNG());
+  // The same picker in the Chinese edition, through a fresh render.
+  await run(`applyLang('zh'); openSheet(state.games[0].dir, true)`);
+  await sheetReady();
+  await buildsReady();
+  assert.equal(await run(`$('optiBuild').closest('label').querySelector('span').textContent`), 'OptiScaler 版本');
+  await run(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  fs.writeFileSync(path.join(output, 'optiscaler-zh.png'), (await win.webContents.capturePage()).toPNG());
+  await run(`applyLang('en'); openSheet(state.games[0].dir, true)`);
+  await sheetReady();
   await run(`window.lab.testHoldInstall(); $('doInstall').click()`);
   assert.equal(await run(`jobRunning`), true);
   assert.equal(await run(`$('backendChoice').disabled && $('doRestore').disabled`), true);
   await run(`$('doInstall').click()`);
   assert.equal(await run(`window.lab.testInstallCalls().length`), 1);
+  // The OptiScaler archive is 125 MB from GitHub and the window used to show
+  // one static line for the whole attempt. The bar rewrites its own line:
+  // text bar, percentage, and megabytes moved so far.
+  await run(`window.lab.testJob({ code: 'optiDownloading', params: {} }); window.lab.testJob({ code: 'optiProgress', params: { received: 46 * 1048576, total: 125 * 1048576 } })`);
+  assert.match(await run(`$('job').textContent`), /Downloading OptiScaler… 36% █{9}░{15} 46\.0 \/ 125\.0 MB/);
+  await run(`window.lab.testJob({ code: 'optiProgress', params: { received: 100 * 1048576, total: 125 * 1048576 } })`);
+  assert.match(await run(`$('job').textContent`), /80% █{19}░{5}/);
+  assert.equal(await run(`$('job').textContent.split('\\n').filter(line => line.includes('█')).length`), 1,
+    'the bar rewrites its line rather than piling one per update');
+  await run(`window.lab.testJob({ code: 'optiProgress', params: { received: 125 * 1048576, total: 125 * 1048576 } })`);
+  assert.match(await run(`$('job').textContent`), /100% █{24} 125\.0 \/ 125\.0 MB/);
+  await run(`$('job').scrollIntoView({ block: 'center' }); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  fs.writeFileSync(path.join(output, 'opti-progress-en.png'), (await win.webContents.capturePage()).toPNG());
+  await run(`applyLang('zh'); window.lab.testJob({ code: 'optiProgress', params: { received: 60 * 1048576, total: 125 * 1048576 } }); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  assert.match(await run(`$('job').textContent`), /正在下载 OptiScaler… 48% /);
+  await run(`$('job').scrollIntoView({ block: 'center' }); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  fs.writeFileSync(path.join(output, 'opti-progress-zh.png'), (await win.webContents.capturePage()).toPNG());
+  await run(`applyLang('en')`);
   await run(`window.lab.testFinishInstall(); new Promise(resolve => setTimeout(resolve, 500))`);
   await sheetReady();
   assert.equal(await run(`window.lab.testInstallCalls()[0].route`), 'optiscaler');

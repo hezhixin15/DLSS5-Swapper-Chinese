@@ -47,6 +47,7 @@ const antiCheatState = () => ({
 // start stays quiet. The update suite supplies a newer answer when it wants one.
 let updateAnswer = { current: 'test', latest: 'test', newer: false, tag: null, asset: null, signed: false, notes: null };
 let progressListener = null;
+let jobListener = null;
 const updateDownloads = [];
 const games = [
   ['Euro Truck Simulator', 'DirectX 12', '2.2.16', true],
@@ -111,7 +112,15 @@ contextBridge.exposeInMainWorld('lab', {
     apiOverrides.set(exe, value); return { ok: true };
   },
   testApiSaveFailure: value => { apiSaveFailure = value; },
-  optiscalerBuilds: async () => ({ builds: [], current: null }),
+  optiscalerBuilds: async () => ({
+    builds: [
+      { version: '0.2.0-patch1', label: '0.2.0-patch1' },
+      { version: '0.8.92-presr', label: '0.8.92 - pre-SR multipass' },
+      { version: '0.1.1.5-dlssnr', label: '0.1.1.5-dlssnr' }
+    ],
+    current: '0.2.0-patch1'
+  }),
+  setOptiscalerBuild: async (_dir, version) => version,
   testDetectedApi: value => { detectedApi = value; },
   setPoster: async dir => { gameActionCalls.push({ action: 'poster', dir }); return 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'; },
   hide: async dir => { gameActionCalls.push({ action: 'hide', dir }); return true; },
@@ -168,5 +177,6 @@ contextBridge.exposeInMainWorld('lab', {
   // bar can be checked against the state it would actually be sent.
   onWindowState: (fn) => { windowStateHandlers.push(fn); },
   testWindowState: (maximized) => { windowStateHandlers.forEach((fn) => fn(maximized)); },
-  onJob: () => {}
+  onJob: (fn) => { jobListener = fn; },
+  testJob: (event) => { if (jobListener) jobListener(event); }
 });

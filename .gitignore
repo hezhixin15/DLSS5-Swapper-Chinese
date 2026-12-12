@@ -1,4 +1,8 @@
 node_modules/
+# The three pinned OptiScaler archives are bundled into the installer but kept
+# out of git: each is 130 MB, past GitHub's 100 MB file limit and too heavy for
+# the repository. They live in assets/optiscaler/ on the build machine only.
+assets/optiscaler/
 payload/
 addons/
 overlay-bin/

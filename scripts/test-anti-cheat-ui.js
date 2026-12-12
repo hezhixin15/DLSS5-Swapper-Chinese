@@ -161,10 +161,14 @@ app.whenReady().then(async () => {
   assert.equal(await run(`$('updateNoAsset').classList.contains('hidden')`), true,
     'a release with a signed manifest is not warned about');
   assert.equal(await run(`Boolean($('updateGitee'))`), false, 'Gitee is gone from the update dialog');
-  assert.equal(await run(`$('update123pan').textContent`), await run(`t('updateOpen123pan')`));
-  await run(`$('update123pan').click()`);
-  assert.deepEqual(await run(`window.lab.testProjectLinks()`), ['pan123'],
-    'the 123Pan button opens the shared folder through the allow list');
+  assert.equal(await run(`$('updateBaidu').textContent`), await run(`t('updateOpenBaidu')`));
+  assert.equal(await run(`$('updateQuark').textContent`), await run(`t('updateOpenQuark')`));
+  assert.equal(await run(`$('update139').textContent`), await run(`t('updateOpen139')`));
+  await run(`$('updateBaidu').click()`);
+  await run(`$('updateQuark').click()`);
+  await run(`$('update139').click()`);
+  assert.deepEqual(await run(`window.lab.testProjectLinks()`), ['panBaidu', 'panQuark', 'pan139'],
+    'the mirror buttons open the shared folders through the allow list');
   await shot('update-dialog-github-only.png');
   await run(`$('updateNow').click()`);
   await settle();

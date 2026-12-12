@@ -11,7 +11,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { createRequire } = require('node:module');
 
-const ART_RULES = 5;
+const ART_RULES = 6;
 
 function load(root, art) {
   const main = path.resolve(__dirname, '../main.js');

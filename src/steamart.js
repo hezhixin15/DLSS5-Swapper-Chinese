@@ -37,6 +37,18 @@ function cleanName(name) {
     .trim();
 }
 
+// Some games install into a build-tag folder instead of a titled one - World
+// of Warcraft uses _retail_ and _forever_ - and searching the tag finds a
+// different game. The folder one level up carries the actual title.
+function nameForFolder(dir) {
+  const base = path.basename(dir);
+  if (!/^_.+_$/.test(base)) return base;
+  const parent = path.dirname(dir);
+  if (path.dirname(parent) === parent) return base;
+  const name = path.basename(parent);
+  return name && !/^_.+_$/.test(name) ? name : base;
+}
+
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 
 // A search for "Control" happily returns "Star Control", so the closest title
@@ -50,6 +62,14 @@ function pick(rows, query) {
   for (const row of rows) {
     if (row.type && row.type !== 'app') continue;
     const n = norm(row.name || '');
+    // A single word is not evidence: "forever" prefix-matched "Forever Ago"
+    // (104 points) and put that cover on a World of Warcraft folder (#11).
+    // One word must name the title outright, or lead into a sequel number
+    // only - so "Overwatch" still finds "Overwatch 2".
+    if (qWords.size === 1 && n !== q) {
+      const rest = n.startsWith(`${q} `) ? n.slice(q.length + 1) : '';
+      if (!/^(?:\d+|[ivx]+)$/.test(rest)) continue;
+    }
     const words = n.split(' ');
     const shared = words.filter((w) => qWords.has(w)).length;
 
@@ -156,4 +176,4 @@ async function download(url, dest) {
 // Nothing to configure, so it is always on.
 const available = () => true;
 
-module.exports = { available, look, download, cleanName };
+module.exports = { available, look, download, cleanName, nameForFolder };

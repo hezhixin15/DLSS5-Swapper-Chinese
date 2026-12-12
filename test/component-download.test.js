@@ -67,3 +67,41 @@ test('cached() treats a missing or altered component as not cached', (t) => {
   fs.writeFileSync(file, bytes);
   assert.equal(components.cached(file, sha), true);
 });
+
+// The OptiScaler archive is 125 MB and the window shows a bar while it
+// travels; the bar can only move if the bytes are reported as they land.
+test('a watched download streams its bytes and reports progress', async (t) => {
+  const real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    headers: new Map([['content-length', String(bytes.length)]]),
+    body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(bytes.subarray(0, 8)));
+        controller.enqueue(new Uint8Array(bytes.subarray(8, 16)));
+        controller.enqueue(new Uint8Array(bytes.subarray(16)));
+        controller.close();
+      }
+    })
+  });
+
+  const seen = [];
+  const data = await components.fetchBytes('https://example.invalid/x.zip',
+    (received, total) => seen.push([received, total]));
+  assert.deepEqual(data, bytes);
+  assert.deepEqual(seen[0], [0, bytes.length], 'the bar starts at zero');
+  assert.deepEqual(seen.at(-1), [bytes.length, bytes.length], 'it ends at the whole file');
+  assert.ok(seen.length >= 4, 'progress moves while the body arrives');
+});
+
+test('fetchVerified hands the progress callback through to the fetcher', async (t) => {
+  const file = tempFile(t);
+  const onProgress = () => {};
+  await components.fetchVerified('https://example.invalid/x.zip', sha, file, {
+    onProgress,
+    fetchBytes: async (_url, handed) => { assert.equal(handed, onProgress); return bytes; }
+  });
+  assert.equal(components.cached(file, sha), true);
+});

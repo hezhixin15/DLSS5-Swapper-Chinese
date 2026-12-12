@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const art = require('../src/steamart');
 
 // steamart talks to the live Steam endpoints. Here the network is a stub, so
@@ -77,4 +78,38 @@ test('a failed details lookup still leaves every art URL intact', async (t) => {
   assert.ok(hit.coverUrl.endsWith('/1245620/library_600x900.jpg'));
   assert.ok(hit.heroUrl.endsWith('/1245620/library_hero.jpg'));
   assert.ok(hit.heroFallbackUrl.endsWith('/1245620/header.jpg'));
+});
+
+// #11: a hand-added World of Warcraft folder held the build tag _forever_.
+// The old rules searched "forever", matched "Forever Ago" and gave it that
+// cover for good. The tag folder now borrows the title folder above it.
+test('a build-tag folder takes the game name from the folder above it (#11)', () => {
+  const wow = path.join('World of Warcraft', '_forever_');
+  assert.equal(art.nameForFolder(wow), 'World of Warcraft');
+  assert.equal(art.nameForFolder(path.join('ELDEN RING')), 'ELDEN RING');
+  // A tag folder right at the root has nothing above it to borrow from.
+  assert.equal(art.nameForFolder('_retail_'), '_retail_');
+});
+
+test('a one-word name no longer claims a longer title of another game (#11)', async (t) => {
+  stubNetwork(t, {
+    search: { items: [
+      { id: 1215940, name: 'Forever Ago', type: 'app' },
+      { id: 1245620, name: 'ELDEN RING', type: 'app' }
+    ] }
+  });
+
+  const hit = await art.look('_forever_');
+  assert.equal(hit, null, 'the wrong game is worse than no cover at all');
+});
+
+test('a one-word name still finds its own sequel', async (t) => {
+  stubNetwork(t, {
+    search: { items: [
+      { id: 2358720, name: 'Overwatch 2', type: 'app' },
+      { id: 1215940, name: 'Forever Ago', type: 'app' }
+    ] }
+  });
+
+  assert.equal((await art.look('Overwatch')).appid, 2358720);
 });

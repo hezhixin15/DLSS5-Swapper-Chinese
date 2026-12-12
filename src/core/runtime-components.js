@@ -55,7 +55,7 @@ function cached(file, expected) {
   try { return digest(file) === expected; } catch { return false; }
 }
 
-async function fetchBytes(url) {
+async function fetchBytes(url, onProgress) {
   const response = await fetch(url, {
     headers: { 'User-Agent': 'DLSS5-Swapper/2.1' },
     // A component is tens of megabytes. Two minutes was a timeout for the
@@ -64,7 +64,23 @@ async function fetchBytes(url) {
     signal: AbortSignal.timeout(600000)
   });
   if (!response.ok) throw new Error(`Download failed (${response.status})`);
-  return Buffer.from(await response.arrayBuffer());
+  // The OptiScaler archive is 125 MB; without a moving line the window looked
+  // frozen for the whole attempt. Stream only when someone is watching, report
+  // bytes as they land, and keep the old whole-buffer path otherwise.
+  if (!onProgress || !response.body) return Buffer.from(await response.arrayBuffer());
+  const total = Number(response.headers.get('content-length')) || 0;
+  const reader = response.body.getReader();
+  const chunks = [];
+  let received = 0;
+  onProgress(received, total);
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(Buffer.from(value));
+    received += value.length;
+    onProgress(received, total);
+  }
+  return Buffer.concat(chunks);
 }
 
 async function download(url, file) {
@@ -92,7 +108,7 @@ async function fetchVerified(url, expected, file, deps = {}) {
   // transfer is retried; a checksum that does not match is still final.
   const attempts = deps.attempts || 3;
   for (let attempt = 1; ; attempt++) {
-    try { data = await fetcher(url); break; }
+    try { data = await fetcher(url, deps.onProgress); break; }
     catch (cause) {
       if (attempt >= attempts) throw componentError('componentNetwork', cause.message);
       await new Promise((resolve) => setTimeout(resolve, attempt * 400));

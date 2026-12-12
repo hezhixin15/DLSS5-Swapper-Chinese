@@ -715,7 +715,19 @@ async function scanGame(gameDir) {
   if (!fs.existsSync(activeManifest)) {
     try { recoverable = require('./apply').recoverableManifest(gameDir); } catch {}
   }
-  let reshade = chosen ? inspectReShade(path.dirname(chosen.path)) : inspectReShade(gameDir);
+  // The manifest records the executable the app actually installed beside. A
+  // folder with several executables (single-player and multiplayer builds) can
+  // auto-pick a different one, and checking only that folder reported ReShade
+  // missing while the game was loading it (#10). Trust the recorded location
+  // first, and keep the automatic pick as the fallback.
+  let reshade = null;
+  if (install && install.exe) {
+    try { reshade = inspectReShade(path.dirname(safePath(gameDir, install.exe))); } catch {}
+  }
+  if (!reshade || !reshade.installed) {
+    const beside = inspectReShade(chosen ? path.dirname(chosen.path) : gameDir);
+    if (!reshade || beside.installed) reshade = beside;
+  }
   if (!reshade.installed && install && install.vulkanLayer &&
       fs.existsSync(install.vulkanLayer.manifest || '')) {
     reshade = {
