@@ -1,0 +1,3 @@
+# The bundled GPL text is verified byte-for-byte against the pinned upstream
+# digest (src/core/optiscaler.js licenseHash), so no line-ending translation.
+assets/OptiScaler-GPL-3.0.txt -text
