@@ -1,5 +1,9 @@
 # DLSS 5 Swapper 中文增强版
 
+<p align="center">
+  <strong>简体中文</strong> &nbsp;|&nbsp; <a href="README.zh-TW.md"><strong>繁體中文</strong></a>
+</p>
+
 使用中文增强版遇到不懂的或者是使用问题可以去kook服务器上发信息：https://kook.vip/6pSyqG
 
 百度云盘：https://pan.baidu.com/s/1Xf_STLZMwyrVWU2Wkb-zzg?pwd=1234   
