@@ -105,10 +105,10 @@ function configureHostReShade(text) {
 
 function configureConsumer(text, { host = false, xenia = false } = {}) {
   let out = String(text || '');
-  // RenoDX 7.0 defaults to its modern layout, whose widgets hide the control
-  // labels the overlay bridge matches on. Classic (the Developer view in its
-  // panel) keeps the labelled controls; older builds ignore the key.
-  for (const [key, value] of Object.entries({ EnableHooks: '2', NeuralUplift: '1', NREnableUpscaling: '0', UiMode: 'classic' })) {
+  // RenoDX 7.0's modern layout carries its translations; the overlay bridge
+  // flips to classic only for its hidden read. Write modern explicitly so a
+  // game still holding classic from an earlier install leaves it again.
+  for (const [key, value] of Object.entries({ EnableHooks: '2', NeuralUplift: '1', NREnableUpscaling: '0', UiMode: 'modern' })) {
     out = setIni(out, 'RenoDX.DLSS5', key, value);
   }
   if (host) out = setIni(out, 'RenoDX.DLSS5', 'NRToggleKey', '0');

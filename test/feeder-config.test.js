@@ -64,7 +64,7 @@ test('Feeder arms RenoDX and host hotkeys cannot accidentally switch NR off', ()
   assert.equal(config.getIni(ini, 'RenoDX.DLSS5', 'NREnableUpscaling'), '0');
   assert.equal(config.getIni(ini, 'RenoDX.DLSS5', 'NRStyle'), '0');
   assert.equal(config.getIni(ini, 'RenoDX.DLSS5', 'NRToggleKey'), '0');
-  assert.equal(config.getIni(ini, 'RenoDX.DLSS5', 'UiMode'), 'classic');
+  assert.equal(config.getIni(ini, 'RenoDX.DLSS5', 'UiMode'), 'modern');
   assert.equal(config.getIni(ini, 'RenoDX.DLSS5', 'NRIntensity'), '0.75');
 });
 
@@ -73,7 +73,7 @@ test('Xenia mitigation disables experimental camera vectors and enables validati
   assert.equal(config.getIni(preset, 'DLSS5_Feed.fx', 'GEOM_ENABLE'), '0');
   assert.equal(config.getIni(preset, 'DLSS5_Feed.fx', 'MV_VALIDATE'), '1');
   const ini = config.configureConsumer('', { xenia: true });
-  assert.equal(config.getIni(ini, 'RenoDX.DLSS5', 'UiMode'), 'classic');
+  assert.equal(config.getIni(ini, 'RenoDX.DLSS5', 'UiMode'), 'modern');
   assert.equal(config.getIni(ini, 'RenoDX.DLSS5', 'NRUICorrection'), '1');
   assert.equal(config.getIni(ini, 'RenoDX.DLSS5', 'NRAutoMask'), '1');
 });

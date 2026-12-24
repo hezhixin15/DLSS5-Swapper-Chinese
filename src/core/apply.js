@@ -649,15 +649,16 @@ async function enableAddonInIni(exeDir, addonName, log, gameDir, manifest) {
   }
 }
 
-// RenoDX 7.0 defaults to its modern layout, whose controls hide the labels the
-// F8 bridge matches on. Classic (its Developer view) keeps the labelled
-// controls; older builds ignore the key. Only the generic consumer is bridged.
-async function configureRenoDxClassicUi(exeDir, addonName, gameDir, manifest) {
+// RenoDX 7.0's modern layout carries its translations; the overlay bridge
+// flips to classic only for its hidden read. Write modern explicitly so a
+// game still holding classic from an earlier install leaves it again. Only the
+// generic consumer is bridged.
+async function configureRenoDxUiMode(exeDir, addonName, gameDir, manifest) {
   if (addonName !== 'renodx-dlss5.addon64') return;
   const ini = path.join(exeDir, 'ReShade.ini');
   const text = fs.existsSync(ini) ? feederConfig.readText(ini) : '';
-  if (feederConfig.getIni(text, 'RenoDX.DLSS5', 'UiMode') === 'classic') return;
-  await writeTracked(manifest, gameDir, ini, feederConfig.setIni(text, 'RenoDX.DLSS5', 'UiMode', 'classic'), { kind: 'config' });
+  if (feederConfig.getIni(text, 'RenoDX.DLSS5', 'UiMode') === 'modern') return;
+  await writeTracked(manifest, gameDir, ini, feederConfig.setIni(text, 'RenoDX.DLSS5', 'UiMode', 'modern'), { kind: 'config' });
 }
 
 // Two RenoDX neural consumers in one folder is the fault 2.2.5 shipped: both
@@ -841,8 +842,8 @@ async function applySwap(config, onLog) {
     }
     await copyTracked(manifest, gameDir, addonSource, dest, { kind: 'addon' });
     // The add-on's own settings are left to it, with one exception: the
-    // generic consumer is pinned to its classic layout below so the F8 bridge
-    // can keep matching its labelled controls.
+    // generic consumer's UI mode is pinned below so the visible panel stays
+    // localized while the F8 bridge can still read its labelled controls.
     log('addonInstalled', { name: addonName });
   }
 
@@ -949,7 +950,7 @@ async function applySwap(config, onLog) {
   // The file enabled is the file installed. This used to name source.addon,
   // which on the multipass route is not the add-on that was copied.
   if (addonName) await enableAddonInIni(exeDir, addonName, log, gameDir, manifest);
-  if (addonName) await configureRenoDxClassicUi(exeDir, addonName, gameDir, manifest);
+  if (addonName) await configureRenoDxUiMode(exeDir, addonName, gameDir, manifest);
   // The multipass tool's settings are not on ReShade's Home tab, where "No
   // effect files found" sends people looking in the wrong place (#336).
   if (multipass) log('multipassNext', { dlss: existing.some((file) => /^nvngx_dlss\.dll$/i.test(file.name)) ? 'yes' : 'no' });

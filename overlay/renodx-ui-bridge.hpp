@@ -1,7 +1,9 @@
 // Experimental, hash-pinned UI adapter, NOT a public RenoDX API.
 // During a synchronous call to the original panel only, replace its private
-// ImGui table pointer with a local copy. Restore it before returning. Slider
-// pointers are callback-local; never retain them or write NR globals by offset.
+// ImGui table pointer with a local copy and force its classic-layout flag
+// (7.0's modern widgets hide the labels), restoring both before returning.
+// Slider pointers are callback-local; never retain them or write NR settings
+// by offset.
 #pragma once
 #include "renodx-ui-probe.hpp"
 #include <mutex>
@@ -184,10 +186,19 @@ struct controls {
             ImGui::End(); clear(); reason = "UI dispatch changed; bridge refused"; return;
         }
         {
+            volatile char *classic = build->classic_layout
+                ? reinterpret_cast<volatile char *>(base + build->classic_layout) : nullptr;
+            const char previous_classic = classic ? *classic : 0;
+            if (classic) *classic = 1;
             struct guard {
                 void *volatile *slot; const imgui_function_table *old; imgui_function_table *temporary;
-                ~guard() { InterlockedCompareExchangePointer(slot, const_cast<imgui_function_table *>(old), temporary); current = nullptr; }
-            } restore {atomic_slot, original, &table};
+                volatile char *classic; char previous_classic;
+                ~guard() {
+                    InterlockedCompareExchangePointer(slot, const_cast<imgui_function_table *>(old), temporary);
+                    if (classic) *classic = previous_classic;
+                    current = nullptr;
+                }
+            } restore {atomic_slot, original, &table, classic, previous_classic};
             current = this;
             reinterpret_cast<void (*)(reshade::api::effect_runtime *)>(base + build->overlay)(runtime);
         }

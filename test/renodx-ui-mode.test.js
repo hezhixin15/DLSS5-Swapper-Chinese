@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-test('native route switches the generic RenoDX consumer to the classic UI, and Restore puts ReShade.ini back', async (t) => {
+test('native route switches the generic RenoDX consumer to the localized modern UI, and Restore puts ReShade.ini back', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dlss5-classic-ui-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const gameDir = path.join(root, 'Game');
@@ -46,7 +46,7 @@ test('native route switches the generic RenoDX consumer to the classic UI, and R
 
   const text = fs.readFileSync(iniPath, 'utf8');
   assert.match(text, /^\[RenoDX\.DLSS5\]$/m);
-  assert.match(text, /^UiMode=classic$/m);
+  assert.match(text, /^UiMode=modern$/m);
   assert.match(text, /^PerformanceMode=1$/m);
 
   await restore(gameDir);
