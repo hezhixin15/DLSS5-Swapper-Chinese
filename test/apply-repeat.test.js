@@ -92,7 +92,8 @@ test('a second install preserves the originals for restore', async (t) => {
   assert.deepEqual(manifest.replaced.map((row) => row.rel), ['nvngx_dlss.dll']);
   assert.deepEqual(new Set(manifest.added), new Set([
     'nvngx_dlssnr.dll',
-    'renodx-dlss5.addon64'
+    'renodx-dlss5.addon64',
+    'ReShade.ini'
   ]));
 
   await restore(gameDir);

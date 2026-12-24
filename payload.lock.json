@@ -35,8 +35,8 @@
         },
         {
           "path": "feeder/host64/renodx-dlss5.addon64",
-          "size": 878080,
-          "sha256": "342341f669f1d64e0c70c8593a07a2fab5075e073dfae97c331c9a6776260a0a"
+          "size": 1921024,
+          "sha256": "ff8b9738738265e09f01a1c470a0cb0a59eb021b2b23797c3df7cea722a724b6"
         },
         {
           "path": "feeder/layer-x64/VkLayer_feed_vk.dll",
@@ -205,8 +205,8 @@
         },
         {
           "path": "renodx-dlss5.addon64",
-          "size": 878080,
-          "sha256": "342341f669f1d64e0c70c8593a07a2fab5075e073dfae97c331c9a6776260a0a"
+          "size": 1921024,
+          "sha256": "ff8b9738738265e09f01a1c470a0cb0a59eb021b2b23797c3df7cea722a724b6"
         },
         {
           "path": "reshade-vulkan/ReShade32.dll",
@@ -318,8 +318,8 @@
       "files": [
         {
           "path": "dlss5-lab-overlay.addon64",
-          "size": 879616,
-          "sha256": "1d4c71b194f9ce4900c559d9a1e9119708b2fe6f67bf5a199e928f039f95a613"
+          "size": 880640,
+          "sha256": "9b222280425d98e86d4519946189308f5f871d29d1360e015e1468318aa7228e"
         }
       ]
     }

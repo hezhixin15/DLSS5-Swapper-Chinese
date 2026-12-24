@@ -60,16 +60,16 @@ window.mountOverlayLive = (root, { designOnly = false } = {}) => {
   const lifetime = new AbortController();
   const runtime = designOnly ? null : window.overlayRuntime;
   const sample = { epoch:1, nrAvailable:true, nrEnabled:true, effects:true, tools:[], nrTools:[
-    ['Structure Intensity',0,1,0,2], ['Global Tone Intensity',0,1,0,2],
+    ['Structure Intensity',0,1,0,2], ['Local Tone Intensity',0,1,0,2],
     ['Enable DLSS Neural Rendering',1,1,0,1], ['Automatic / Character Mask',1,1,0,1],
     ['Character/Skin Structure',0,1,-1,2], ['Overall Intensity',0,1,0,2],
-    ['Local Tone Intensity',0,1,0,2], ['Diffuse White (nits)',0,203,80,500],
+    ['Global Tone Intensity',0,1,0,2], ['Diffuse White (nits)',0,203,80,500],
     ['Motion Scale X Multiplier',0,1,-2,2], ['Motion Scale Y Multiplier',0,1,-2,2],
     ['NR UI Correction',1,1,0,1], ['Enable Upscaling (WIP)',1,0,0,1],
     ['NR Preset',4,0,0,3,['Default','Preset #1','Preset #2','Preset #3']],
     ['NR Style',4,0,0,2,['Default','Natural','Cinematic']],
     ['Depth Convention',4,0,0,2,['Use game NGX flag','Force normal depth','Force inverted depth']]
-  ].map(([name,kind,value,min,max,options],i)=>({id:101+i,name,kind,value,min,max,options,step:kind===0?.01:1,available:true,effect:'RenoDX 6.5.3'})) };
+  ].map(([name,kind,value,min,max,options],i)=>({id:101+i,name,kind,value,min,max,options,step:kind===0?.01:1,available:true,effect:'RenoDX 7.0.0-rc8'})) };
   let status = sample, epoch = 0, preview = true, connectedOnce = false, autoEpoch = 0;
   // Only reasons worth reading. While the bridge works the badge in the
   // header already says CONNECTED, so the line below it stays out of sight.

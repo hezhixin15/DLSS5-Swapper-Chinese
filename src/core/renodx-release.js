@@ -11,10 +11,10 @@
 // it on the multipass route rather than joining it: two neural consumers in one
 // game leave the tickbox saying yes while the picture says no.
 const CONSUMER = Object.freeze({
-  version: '6.5.3',
+  version: '7.0.0-rc8',
   file: 'renodx-dlss5.addon64',
-  archive: Object.freeze(['renodx-dlss5_6.5.3.zip', 'https://github.com/RankFTW/rhi-repo/releases/download/renodx-dlss5-6.5.3/renodx-dlss5_6.5.3.zip', '553b1619b9e5ddfbcb4ebc7f2f3bffff9256a48a25b988f4817f5c63f4caa1de']),
-  sha256: '342341f669f1d64e0c70c8593a07a2fab5075e073dfae97c331c9a6776260a0a'
+  archive: Object.freeze(['renodx-dlss5_7.0.0-rc8.zip', 'https://github.com/RankFTW/rhi-repo/releases/download/renodx-dlss5-7.0.0-rc8/renodx-dlss5_7.0.0-rc8.zip', 'c0821162ebcc24db29dfd1ad6e45214e9f118e40de510f05f0981e0c9ea70639']),
+  sha256: 'ff8b9738738265e09f01a1c470a0cb0a59eb021b2b23797c3df7cea722a724b6'
 });
 // ShortFuse's DLSS Tool build, carrying DirectNeuralRenderingPassCount (#251).
 const MULTIPASS = Object.freeze({

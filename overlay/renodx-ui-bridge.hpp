@@ -25,12 +25,15 @@ struct controls {
     unsigned disabled = 0;
     std::vector<bool> disabled_stack;
     // Matched by label, so a build that renames or drops one loses that control
-    // and keeps the rest: 6.x dropped "Enable Upscaling (WIP)" and nothing else.
+    // and keeps the rest: 6.x dropped "Enable Upscaling (WIP)", and 7.0 dropped
+    // "Global Tone Intensity" (the runtime stopped reading it). Local tone takes
+    // the top Tone slot on every build; global tone keeps its old slot for the
+    // builds that still have it.
     std::array<field, 15> fields = {{
-        {"Structure Intensity", 0}, {"Global Tone Intensity", 0},
+        {"Structure Intensity", 0}, {"Local Tone Intensity", 0},
         {"Enable DLSS Neural Rendering", 1}, {"Automatic / Character Mask", 1},
         {"Character/Skin Structure", 0}, {"Overall Intensity", 0},
-        {"Local Tone Intensity", 0}, {"Diffuse White (nits)", 0},
+        {"Global Tone Intensity", 0}, {"Diffuse White (nits)", 0},
         {"Motion Scale X Multiplier", 0}, {"Motion Scale Y Multiplier", 0},
         {"NR UI Correction", 1}, {"Enable Upscaling (WIP)", 1},
         {"NR Preset", 4}, {"NR Style", 4}, {"Depth Convention", 4}
@@ -152,7 +155,7 @@ struct controls {
         HMODULE module = GetModuleHandleW(L"renodx-dlss5.addon64");
         if (!module) { clear(); reason = "RenoDX is not loaded"; return; }
         if (module != checked) { checked = module; build = nr_probe::identify(module); }
-        if (!build) { clear(); reason = "Unsupported RenoDX binary; this build drives RenoDX 6.5.3 and v4.7"; return; }
+        if (!build) { clear(); reason = "Unsupported RenoDX binary; this build drives RenoDX 7.0.0-rc8, 6.5.3 and v4.7"; return; }
         auto base = reinterpret_cast<unsigned char *>(module);
         auto slot = reinterpret_cast<const imgui_function_table **>(base + build->slot);
         original = imgui_function_table_instance();

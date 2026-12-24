@@ -326,7 +326,7 @@ test('the add-ons are the current ones, pinned in one place each', () => {
   assert.match(header, /\{"hold_strength","Output stabiliser hold",0,0,1,\.01f\}/);
   assert.match(header, /\{"hold_tolerance","Stabiliser change tolerance",0,0,1,\.01f\}/);
 
-  assert.equal(renodx.CONSUMER.version, '6.5.3');
+  assert.equal(renodx.CONSUMER.version, '7.0.0-rc8');
   assert.match(renodx.CONSUMER.archive[1], /RankFTW\/rhi-repo/);
   assert.match(renodx.MULTIPASS.version, /^SF 26\.0927/);
   // The build no longer depends on a file sitting on one machine's desktop.
@@ -364,6 +364,7 @@ test('the F8 panel knows the RenoDX build the app ships', () => {
   assert.ok(pinned.includes('d5adf82eb44b065f4c590ac91fe824bab07afea0eb9f994bde936710c8593952'));
   assert.match(probe, /struct build_pin \{/);
   assert.match(probe, /inline const build_pin known_builds\[\]/);
+  assert.match(probe, /\{"7\.0\.0-rc8", 1921024, sha_700, 0x1c2800, 0xc4546, init_700, sizeof\(init_700\), 0xa6332, call_700, sizeof\(call_700\), 0x7f140\}/);
   assert.match(probe, /\{"6\.5\.3", 878080,/);
   // Nothing is hardcoded to one build any more.
   const bridge = read('overlay', 'renodx-ui-bridge.hpp');
