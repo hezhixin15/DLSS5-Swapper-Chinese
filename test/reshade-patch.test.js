@@ -44,8 +44,9 @@ test('shipped ReShade 6.8.0 builds carry both patch sites', (t) => {
   if (!existing.length) { t.skip('pinned ReShade binaries are not present in this checkout'); return; }
   for (const file of existing) {
     const bytes = fs.readFileSync(file);
-    assert.ok(reshadePatch.PROFILES.has(hash(bytes)), `${path.basename(file)} has a patch profile`);
+    const profile = reshadePatch.PROFILES.get(hash(bytes));
+    assert.ok(profile, `${path.basename(file)} has a patch profile`);
     const planned = reshadePatch.plan(file);
-    assert.equal(planned.changes.length, 2, `${path.basename(file)} both sites are original before patching`);
+    assert.equal(planned.changes.length, profile.patches.length, `${path.basename(file)} every site is original before patching`);
   }
 });

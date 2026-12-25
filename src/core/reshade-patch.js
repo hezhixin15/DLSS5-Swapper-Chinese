@@ -1,11 +1,15 @@
 'use strict';
 // ReShade 6.8.0 has no switch for its update check or its startup banner: it
 // contacts api.github.com on every launch and shows the splash for five
-// seconds. These two small patches, pinned to the exact shipped digest, skip
-// that request and the banner. Rendering, add-ons, effects and the overlay
-// are untouched; load errors still go to ReShade.log.
+// seconds. These patches, pinned to the exact shipped digest, skip that
+// request and blank the title/update text lines in the splash while keeping
+// the loading progress, error text and the Home key hint. Rendering, add-ons,
+// effects and the overlay are untouched; load errors still go to ReShade.log.
 const fs = require('fs');
 const crypto = require('crypto');
+
+const NOP5 = Buffer.from('9090909090', 'hex');
+const CALL5 = (hex) => Buffer.from(hex, 'hex');
 
 // Each offset is a file offset in the pinned 6.8.0.2155 binary.
 const PROFILES = new Map([
@@ -14,15 +18,21 @@ const PROFILES = new Map([
     patches: [
       // check_for_update: jump over the WinINet block to the end of the check
       { offset: 0x83edc, from: Buffer.from('0f8574010000', 'hex'), to: Buffer.from('e97501000090', 'hex') },
-      // draw_gui: skip drawing the Splash Window
-      { offset: 0xd08e4, from: Buffer.from('0f84e7090000', 'hex'), to: Buffer.from('e9e809000090', 'hex') }
+      // Splash Window: skip drawing the product title, the update/visit line and the blank line
+      { offset: 0xd0aa1, from: CALL5('e83a662500'), to: NOP5 },
+      { offset: 0xd0af4, from: CALL5('e8175b2500'), to: NOP5 },
+      { offset: 0xd0b7e, from: CALL5('e8bd5a2500'), to: NOP5 },
+      { offset: 0xd0bdf, from: CALL5('e80c1d2500'), to: NOP5 }
     ]
   }],
   ['da430e0a9c6eecefa0d1b27d05e16c426fb5d04e808b194d914eaac4b31bc0f8', {
     name: 'ReShade32 6.8.0.2155',
     patches: [
       { offset: 0x69338, from: Buffer.from('0f8524010000', 'hex'), to: Buffer.from('e92501000090', 'hex') },
-      { offset: 0xa65ad, from: Buffer.from('0f84af090000', 'hex'), to: Buffer.from('e9b009000090', 'hex') }
+      { offset: 0xa6749, from: CALL5('e8d25c1d00'), to: NOP5 },
+      { offset: 0xa67aa, from: CALL5('e8e1521d00'), to: NOP5 },
+      { offset: 0xa682a, from: CALL5('e881521d00'), to: NOP5 },
+      { offset: 0xa6855, from: CALL5('e8161f1d00'), to: NOP5 }
     ]
   }]
 ]);
