@@ -11,6 +11,7 @@ const { spawn } = require('child_process');
 const pe = require('./pe');
 const { scanGame, inspectReShade } = require('./scan');
 const feederConfig = require('./feeder-config');
+const reshadePatch = require('./reshade-patch');
 const vulkanLayer = require('./vulkan-layer');
 const journal = require('./file-journal');
 const compatibility = require('./compatibility');
@@ -259,6 +260,18 @@ async function writeTracked(manifest, gameDir, dest, text, meta = {}) {
   return rel;
 }
 
+// Silences ReShade 6.8.0's per-launch update request and startup banner. Only
+// the exact pinned ReShade builds match; anything else is left byte-for-byte
+// as it was. Tracked like any ReShade change so Restore puts the original back.
+async function patchReShadeBinary(manifest, gameDir, file) {
+  const plan = reshadePatch.plan(file);
+  if (!plan.changes.length) return plan;
+  await trackBeforeWrite(manifest, gameDir, file, { kind: 'reshade' });
+  await saveActiveManifest(gameDir, manifest);
+  reshadePatch.apply(file, plan);
+  return plan;
+}
+
 async function copyTreeTracked(manifest, gameDir, srcRoot, destRoot, log) {
   const queue = [''];
   while (queue.length) {
@@ -322,6 +335,7 @@ async function installReShadeFromHelper(options) {
     const destination = path.join(exeDir, hook);
     await trackBeforeWrite(manifest, gameDir, destination, { kind: 'reshade' });
     await copyOver(extracted, destination);
+    await patchReShadeBinary(manifest, gameDir, destination);
     log('reshadeXboxFallback', { file: hook });
     return {
       ok: true,
@@ -357,6 +371,7 @@ async function installReShadeAt(options) {
     if (pe.getBitness(bundled) !== bitness || !isAddonReShade(bundled)) throw fail('errReShadeArchitecture');
     const existed = fs.existsSync(hookPath);
     await copyTracked(manifest, gameDir, bundled, hookPath, { kind: 'reshade' });
+    await patchReShadeBinary(manifest, gameDir, hookPath);
     if (gameInstance) {
       manifest.reshade.installedByUs = !existed;
       manifest.reshade.file = hook;
@@ -369,6 +384,7 @@ async function installReShadeAt(options) {
     log('reshadeAlreadyThere', {
       version: pe.getFileVersion(hookPath), file: hook, kind: 'proxy', addonSupport: true
     });
+    await patchReShadeBinary(manifest, gameDir, hookPath);
     return hookPath;
   }
   if (!reshadeSetup || !fs.existsSync(reshadeSetup)) throw fail('errReShadeSetupMissing');
@@ -405,6 +421,7 @@ async function installReShadeAt(options) {
   }
   captureReShadeAttempt(manifest, exeDir, known, hook, hookExisted);
   await saveActiveManifest(gameDir, manifest);
+  await patchReShadeBinary(manifest, gameDir, hookPath);
   log('reshadeInstalled', { version: pe.getFileVersion(hookPath), file: hook });
   return hookPath;
 }
@@ -945,6 +962,11 @@ async function applySwap(config, onLog) {
       addonSupport: before.addonSupport
     });
     if (setupIsNewer) log('reshadeNewerAvailable', { version: setupVersion });
+  }
+
+  const activeReShade = inspectReShade(exeDir);
+  if (activeReShade.installed && activeReShade.file) {
+    await patchReShadeBinary(manifest, gameDir, path.join(exeDir, activeReShade.file));
   }
 
   // The file enabled is the file installed. This used to name source.addon,
