@@ -17,7 +17,7 @@ const attacker = crypto.generateKeyPairSync('ed25519');
 
 // The update lookup runs in the main process against the real GitHub endpoint.
 // Here the network is a stub, so the test is about what the app concludes.
-function load(t, { version = '2.2.1', fetchImpl, abortSignal } = {}) {
+function load(t, { version = '2.2.1', fetchImpl, abortSignal, netFetch } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'swapper-update-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const main = path.resolve(__dirname, '../main.js');
@@ -33,7 +33,8 @@ function load(t, { version = '2.2.1', fetchImpl, abortSignal } = {}) {
       ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
       dialog: { showMessageBox: async () => ({ response: 1 }) },
       clipboard: { writeText() {} },
-      shell: { openPath: async (file) => { opened.push(file); return ''; } }
+      shell: { openPath: async (file) => { opened.push(file); return ''; } },
+      ...(netFetch ? { net: { fetch: netFetch } } : {})
     },
     './src/core/scan.js': { scanGame: async () => ({ chosen: null, exeCandidates: [] }), scanSource: () => ({ ok: false }) },
     './src/core/update-public-key.js': { UPDATE_PUBLIC_KEY: publicPem }
@@ -42,6 +43,7 @@ function load(t, { version = '2.2.1', fetchImpl, abortSignal } = {}) {
     require: name => stubs[name] || realRequire(name),
     __dirname: path.dirname(main), process, Buffer, console, setTimeout, clearTimeout, setImmediate,
     AbortSignal: abortSignal || AbortSignal,
+    AbortController,
     fetch: async (...args) => { calls.count++; return fetchImpl(...args); }
   });
   vm.runInContext(fs.readFileSync(main, 'utf8'), context, { filename: main });
@@ -102,8 +104,18 @@ test('a newer release is reported, an older or equal one is not', async (t) => {
   }
 });
 
-test('the lookup happens once per launch', async (t) => {
-  const { handlers, calls } = load(t, { fetchImpl: async () => release('v9.0.0') });
+test('the updater uses Chromium net.fetch so it follows the system proxy', async (t) => {
+  const urls = [];
+  const { handlers } = load(t, {
+    fetchImpl: async () => { throw new Error('Node fetch must not run when net.fetch is available'); },
+    netFetch: async (url) => { urls.push(url); return release('v2.0.6'); }
+  });
+  const answer = await handlers.get('update-check')();
+  assert.equal(answer.tag, 'v2.0.6');
+  assert.match(urls[0], /^https:\/\/api\.github\.com\//);
+});
+
+test('the lookup happens once per launch', async (t) => {  const { handlers, calls } = load(t, { fetchImpl: async () => release('v9.0.0') });
   const first = await handlers.get('update-check')();
   const second = await handlers.get('update-check')();
   assert.equal(first.newer, true);

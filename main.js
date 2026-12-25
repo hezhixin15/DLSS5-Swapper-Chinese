@@ -2,7 +2,7 @@
 // DLSS 5 Swapper
 // Finds the games already on the machine and installs DLSS 5 Neural
 // Rendering into them, using the scanners in src/core.
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, net } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL, fileURLToPath } = require('url');
@@ -1392,8 +1392,18 @@ function newerRelease(current, latest) {
 // so a mirror can still carry the bytes without being a second channel here.
 const UPDATE_REPO = 'hezhixin15/DLSS5-Swapper-Chinese';
 const UPDATE_TIMEOUT_MS = 10000;
+const UPDATE_FILE_TIMEOUT_MS = 30000;
+// A 646 MB installer on a slow link easily outlives a fixed ten-minute cap;
+// only a stalled connection (no bytes for this long) aborts the download.
+const UPDATE_STALL_TIMEOUT_MS = 60000;
 const UPDATE_MANIFEST = 'update-manifest.json';
 const UPDATE_SIGNATURE = 'update-manifest.json.sig';
+// Chromium's network stack follows Windows' system proxy (Clash, etc.).
+// Node's bare fetch ignores it and goes direct, which stalls large GitHub
+// release downloads on connections where that proxy is required.
+const updateFetch = (url, options) => (net && typeof net.fetch === 'function')
+  ? net.fetch(url, options)
+  : fetch(url, options);
 const integrity = require('./src/core/update-integrity.js');
 const { UPDATE_PUBLIC_KEY } = require('./src/core/update-public-key.js');
 const UPDATE_SOURCE = Object.freeze({
@@ -1426,7 +1436,7 @@ function releaseFiles(release) {
   };
 }
 async function fetchRelease(url, current) {
-  const response = await fetch(url, {
+  const response = await updateFetch(url, {
     headers: { 'User-Agent': `DLSS5-Swapper/${current}`, Accept: UPDATE_SOURCE.accept },
     signal: AbortSignal.timeout(UPDATE_TIMEOUT_MS)
   });
@@ -1500,7 +1510,7 @@ async function findDownloadAsset(answer) {
 // Manifests are a few hundred bytes; nothing legitimate comes close to the
 // caps, so a body beyond them is refused before it is kept in memory.
 async function readUpdateFile(url, limit, reason, label) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(UPDATE_TIMEOUT_MS) });
+  const response = await updateFetch(url, { signal: AbortSignal.timeout(UPDATE_FILE_TIMEOUT_MS) });
   if (!response.ok || !response.body) {
     throw new integrity.IntegrityError(reason, `${label} could not be downloaded (${response.status}).`);
   }
@@ -1539,6 +1549,7 @@ ipcMain.handle('download-update', async (event) => {
   const sourceName = UPDATE_SOURCE.name;
   const file = path.join(app.getPath('temp'), `DLSS5-Swapper-${answer.latest}-${Date.now()}.exe`);
   let out = null;
+  let stallTimer = null;
   try {
     const found = await findDownloadAsset(answer);
     if (found.error) return { ok: false, reason: 'download', message: found.error };
@@ -1559,7 +1570,13 @@ ipcMain.handle('download-update', async (event) => {
     // An installer sitting on the release page that the manifest never listed is
     // a swapped upload, not a stale mirror, so it is refused by name.
     if (found.asset) integrity.findAsset(manifest, found.asset.name);
-    const response = await fetch(entry.url, { signal: AbortSignal.timeout(10 * 60 * 1000) });
+    const controller = new AbortController();
+    const armStall = () => {
+      clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => controller.abort(new Error('The download stalled for 60 seconds.')), UPDATE_STALL_TIMEOUT_MS);
+    };
+    armStall();
+    const response = await updateFetch(entry.url, { signal: controller.signal });
     if (!response.ok || !response.body) throw Error(String(response.status));
     const total = Number(response.headers.get('content-length') || 0);
     // Tell the dialog where the bytes are really coming from: the channel that
@@ -1571,6 +1588,7 @@ ipcMain.handle('download-update', async (event) => {
     const hasher = crypto.createHash('sha256');
     out = fs.createWriteStream(file);
     for await (const chunk of response.body) {
+      armStall();
       received += chunk.length;
       hasher.update(chunk);
       // Respect the stream's high-water mark so a fast link cannot buffer the
@@ -1602,6 +1620,7 @@ ipcMain.handle('download-update', async (event) => {
     }
     return { ok: false, reason: 'download', message: error && error.message ? error.message : String(error) };
   } finally {
+    clearTimeout(stallTimer);
     updateDownloading = false;
   }
 });
