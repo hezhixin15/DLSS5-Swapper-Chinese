@@ -13,8 +13,6 @@
 
 移动云盘：https://yun.139.com/shareweb/#/w/i/2zwShxe2GsCg3
 
-github源码仓库：https://github.com/hezhixin15/DLSS5-Swapper-Chinese.git
-
 gitee源码仓库：https://gitee.com/hezhixin15/DLSS5-Swapper-Chinese.git
 
 ## 这是什么
