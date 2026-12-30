@@ -179,11 +179,15 @@ struct controls {
         table.CollapsingHeader = collapsing; table.CollapsingHeader2 = collapsing2; table.TreeNodeEx = tree_node;
         disabled = 0; disabled_stack.clear();
         for (auto &f : fields) f.seen = false;
-        ImGui::SetNextWindowPos(ImVec2(-30000, -30000)); ImGui::SetNextWindowSize(ImVec2(600, 1000));
+        // 7.0 gates its page behind BeginChild, which returns false for a child
+        // fully clipped off-screen; draw on-screen at zero alpha so the hidden
+        // pass stays invisible but is never culled.
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.0f);
+        ImGui::SetNextWindowPos(ImVec2(0, 0)); ImGui::SetNextWindowSize(ImVec2(600, 1000));
         ImGui::Begin("##NRLabAdapter", nullptr, ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
         auto atomic_slot = reinterpret_cast<void *volatile *>(base + build->slot);
         if (InterlockedCompareExchangePointer(atomic_slot, &table, const_cast<imgui_function_table *>(original)) != original) {
-            ImGui::End(); clear(); reason = "UI dispatch changed; bridge refused"; return;
+            ImGui::End(); ImGui::PopStyleVar(1); clear(); reason = "UI dispatch changed; bridge refused"; return;
         }
         {
             volatile char *classic = build->classic_layout
@@ -202,7 +206,7 @@ struct controls {
             current = this;
             reinterpret_cast<void (*)(reshade::api::effect_runtime *)>(base + build->overlay)(runtime);
         }
-        ImGui::End();
+        ImGui::End(); ImGui::PopStyleVar(1);
         // Commands for a hidden/disabled control expire, never apply later.
         for (auto &f : fields) if (!f.seen) f.pending = f.confirming = false;
         active = fields[0].seen && fields[1].seen && fields[2].seen;
