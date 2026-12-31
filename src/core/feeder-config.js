@@ -103,12 +103,26 @@ function configureHostReShade(text) {
   return configureConsumer(setIni(String(text || ''), 'ADDON', 'AddonPath', '.\\'), { host: true });
 }
 
-function configureConsumer(text, { host = false, xenia = false } = {}) {
-  let out = String(text || '');
-  // RenoDX 7.0's modern layout carries its translations; the overlay bridge
-  // flips to classic only for its hidden read. Write modern explicitly so a
-  // game still holding classic from an earlier install leaves it again.
-  for (const [key, value] of Object.entries({ EnableHooks: '2', NeuralUplift: '1', NREnableUpscaling: '0', UiMode: 'modern' })) {
+// Native DLSS and the in-process Feeder use the same RenoDX consumer. Mode 1
+// handles both NGX and Streamline before the first frame, including games that
+// load the SDK dynamically. Leave an explicit safe mode (0) alone.
+function configureRenoDx(text, { dx12 = false } = {}) {
+  const section = 'RenoDX.DLSS5';
+  let out = text;
+  // Home uses the localized layout. F8 temporarily uses the classic labels.
+  if (getIni(text, section, 'UiMode') !== 'modern') out = setIni(out, section, 'UiMode', 'modern');
+  const hooks = getIni(text, section, 'EnableHooks');
+  if (dx12 && (hooks === null || hooks === '' || hooks === '2')) {
+    out = setIni(out, section, 'EnableHooks', '1');
+  }
+  return out;
+}
+
+function configureConsumer(text, { host = false, xenia = false, dx12 = false } = {}) {
+  const gameDx12 = dx12 && !host;
+  let out = configureRenoDx(text, { dx12: gameDx12 });
+  if (!gameDx12) out = setIni(out, 'RenoDX.DLSS5', 'EnableHooks', '2');
+  for (const [key, value] of Object.entries({ NeuralUplift: '1', NREnableUpscaling: '0' })) {
     out = setIni(out, 'RenoDX.DLSS5', key, value);
   }
   if (host) out = setIni(out, 'RenoDX.DLSS5', 'NRToggleKey', '0');
@@ -214,5 +228,5 @@ function readText(file) {
 module.exports = {
   getIni, setIni, configureGameReShade, configureHostReShade,
   configurePreset, configureFeed, configureDgVoodoo, presetPath, readText,
-  configureSearchPath, configureConsumer
+  configureSearchPath, configureConsumer, configureRenoDx
 };

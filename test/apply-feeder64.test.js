@@ -54,10 +54,11 @@ test('64-bit Feeder route installs the synthetic contract and Lumenite in proces
     return { code: 0, output: '' };
   };
 
-  const manifest = await applySwap({
-    gameDir, exePath, api: 'dxgi', bitness: 64, route: 'feeder', source,
+  const options = {
+    gameDir, exePath, api: 'dxgi', apiLabel: 'DirectX 12', bitness: 64, route: 'feeder', source,
     reshadeSetup: setup, setupRunner, installReShade: true
-  });
+  };
+  const manifest = await applySwap(options);
 
   assert.equal(manifest.route, 'feeder');
   assert.equal(manifest.feeder.provider, 3);
@@ -66,6 +67,12 @@ test('64-bit Feeder route installs the synthetic contract and Lumenite in proces
   assert.equal(fs.existsSync(path.join(gameDir, 'host64')), false);
   assert.equal(fs.existsSync(path.join(gameDir, 'reshade-shaders', 'Shaders', 'lumenite_Kernel.fx')), true);
   assert.match(fs.readFileSync(path.join(gameDir, 'ReShade.ini'), 'utf8'), /DLSS5_MV_PROVIDER=3/);
+  const readIni = () => fs.readFileSync(path.join(gameDir, 'ReShade.ini'), 'utf8');
+  assert.match(readIni(), /^EnableHooks=1$/m);
+  await applySwap({ ...options, apiLabel: 'DirectX 11' });
+  assert.match(readIni(), /^EnableHooks=2$/m);
+  await applySwap(options);
+  assert.match(readIni(), /^EnableHooks=1$/m);
   assert.match(fs.readFileSync(path.join(gameDir, 'ReShadePreset.ini'), 'utf8'), /Lumenite_Kernel@lumenite_Kernel\.fx,DLSS5_Feed@DLSS5_Feed\.fx/);
 
   await restore(gameDir);

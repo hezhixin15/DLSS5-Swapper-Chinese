@@ -454,6 +454,7 @@ async function applyFeeder(config, log) {
 
   const manifest = beginManifest(gameDir, exePath, api);
   manifest.route = 'feeder';
+  const dx12 = bitness === 64 && await isDx12Target(config);
   manifest.game.bitness = bitness;
   manifest.game.apiLabel = config.apiLabel;
   manifest.game.emulator = emulator || null;
@@ -559,9 +560,10 @@ async function applyFeeder(config, log) {
   if (!installedShaders.every((file) => fs.existsSync(file))) throw fail('errShaderInstall');
 
   const gameIniPath = path.join(exeDir, 'ReShade.ini');
-  let gameIni = feederConfig.configureGameReShade(feederConfig.readText(gameIniPath), provider);
+  const originalIni = feederConfig.readText(gameIniPath);
+  let gameIni = feederConfig.configureGameReShade(originalIni, provider);
   const xenia = emulator && emulator.key === 'xenia';
-  if (bitness === 64) gameIni = feederConfig.configureConsumer(gameIni, { xenia });
+  if (bitness === 64) gameIni = feederConfig.configureConsumer(gameIni, { xenia, dx12 });
   let preset = feederConfig.presetPath(exeDir, gameIni);
   const presetRel = path.relative(gameDir, preset);
   if (presetRel.startsWith('..') || path.isAbsolute(presetRel)) {
@@ -570,7 +572,7 @@ async function applyFeeder(config, log) {
     gameIni = feederConfig.setIni(gameIni, 'GENERAL', 'PresetPath', '.\\ReShadePreset.ini');
     preset = path.join(exeDir, 'ReShadePreset.ini');
   }
-  await writeTracked(manifest, gameDir, gameIniPath, gameIni, { kind: 'config' });
+  await writeGameIni(manifest, gameDir, gameIniPath, originalIni, gameIni, log);
   await writeTracked(
     manifest, gameDir, preset,
     feederConfig.configurePreset(feederConfig.readText(preset), provider, { xenia }), { kind: 'config' }
@@ -666,66 +668,20 @@ async function enableAddonInIni(exeDir, addonName, log, gameDir, manifest) {
   }
 }
 
-// A startup warning can clear once the player enables DLSS. Only use the
-// selected executable's latest session, with no successful neural evaluations.
-function logRequestsStreamline(exePath) {
-  const file = path.join(path.dirname(exePath), 'ReShade.log');
-  let text;
-  try {
-    const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.size > 4 * 1024 * 1024) return false;
-    text = fs.readFileSync(file, 'utf8');
-  } catch { return false; }
-  const start = text.lastIndexOf("Initializing crosire's ReShade ");
-  if (start < 0) return false;
-  const session = text.slice(start);
-  const header = session.split('\n', 1)[0].toLowerCase();
-  if (!header.includes(" into '" + path.resolve(exePath).toLowerCase() + "'")) return false;
-
-  if (!session.includes('Set EnableHooks=1 in the [RenoDX.DLSS5]')) return false;
-  let warning = false, missedDx12 = false;
-  for (const line of session.split('\n')) {
-    if (line.includes('DLSS5 Generic: NR-VERDICT ')) {
-      if (/\bstate=ENGAGED\b|\b(?:seen|evals)=[1-9]|\bapi=d3d11\b/.test(line)) return false;
-      if (/\bapi=d3d12\b/.test(line) && /\bstate=NOT_ENGAGED\b/.test(line) &&
-          /\bseen=0\b/.test(line) && /\bevals=0\b/.test(line)) missedDx12 = true;
-    }
-    if (line.includes('DLSS5 Generic: NR-CARD ')) {
-      if (/\bcard=active\b/.test(line)) return false;
-      warning = /\bcard=streamline_setting\b/.test(line);
-    }
-  }
-  return missedDx12 && warning;
+// Both renderers use dxgi.dll. The effective API includes the user's manual
+// selection. Older callers without a label need the selected EXE's scan result.
+async function isDx12Target(config, scan) {
+  if (config.api !== 'dxgi') return false;
+  if (config.apiLabel) return config.apiLabel === 'DirectX 12';
+  const { exeCandidates = [] } = scan || await scanGame(config.gameDir);
+  return exeCandidates.find(exe => relKey(exe.path) === relKey(config.exePath))?.apiLabel === 'DirectX 12';
 }
 
-// DX11 and DX12 share the dxgi proxy. Only the latter uses this repair.
-// Mode 1 can break startup in games that merely ship the Streamline SDK.
-function needsStreamlineHooks(exePath, game, scan) {
-  const label = game.apiLabel ?? scan.exeCandidates?.find(exe => relKey(exe.path) === relKey(exePath))?.apiLabel;
-  if (game.api !== 'dxgi' || label !== 'DirectX 12') return false;
-  const dir = path.dirname(exePath);
-  const known = ['horizonzerodawnremastered.exe', 'gta5_enhanced.exe'].includes(path.basename(exePath).toLowerCase());
-  const bundled = known && ['sl.common.dll', 'sl.dlss.dll'].every(name =>
-    scan.streamlineFiles?.some(file => file.bitness === 64 && relKey(file.path) === relKey(path.join(dir, name))));
-  return bundled || logRequestsStreamline(exePath);
-}
-
-async function configureNativeRenoDx(exePath, addonName, gameDir, manifest, scan, log) {
-  if (addonName.toLowerCase() !== 'renodx-dlss5.addon64') return;
-  const exeDir = path.dirname(exePath);
-  const ini = path.join(exeDir, 'ReShade.ini');
-  const text = fs.existsSync(ini) ? feederConfig.readText(ini) : '';
-  const section = 'RenoDX.DLSS5';
-  let next = text;
-  // Home uses the localized layout. F8 temporarily uses the classic labels.
-  if (feederConfig.getIni(text, section, 'UiMode') !== 'modern') {
-    next = feederConfig.setIni(next, section, 'UiMode', 'modern');
-  }
-  const hooks = feederConfig.getIni(text, section, 'EnableHooks');
-  const enableStreamline = (hooks === null || hooks === '2') && needsStreamlineHooks(exePath, manifest.game, scan);
-  if (enableStreamline) next = feederConfig.setIni(next, section, 'EnableHooks', '1');
-  if (next !== text) await writeTracked(manifest, gameDir, ini, next, { kind: 'config' });
-  if (enableStreamline) log('renodxStreamline', { EnableHooks: 1 });
+async function writeGameIni(manifest, gameDir, ini, before, next, log) {
+  if (next === before) return;
+  await writeTracked(manifest, gameDir, ini, next, { kind: 'config' });
+  const hooks = text => feederConfig.getIni(text, 'RenoDX.DLSS5', 'EnableHooks');
+  if (hooks(next) === '1' && hooks(before) !== '1') log('renodxStreamline', { EnableHooks: 1 });
 }
 
 // Two RenoDX neural consumers in one folder is the fault 2.2.5 shipped: both
@@ -1019,7 +975,12 @@ async function applySwap(config, onLog) {
   // The file enabled is the file installed. This used to name source.addon,
   // which on the multipass route is not the add-on that was copied.
   if (addonName) await enableAddonInIni(exeDir, addonName, log, gameDir, manifest);
-  if (addonName && !multipass) await configureNativeRenoDx(exePath, addonName, gameDir, manifest, scan, log);
+  if (!multipass && addonName?.toLowerCase() === 'renodx-dlss5.addon64') {
+    const ini = path.join(exeDir, 'ReShade.ini');
+    const before = feederConfig.readText(ini);
+    const dx12 = await isDx12Target(config, scan);
+    await writeGameIni(manifest, gameDir, ini, before, feederConfig.configureRenoDx(before, { dx12 }), log);
+  }
   // The multipass tool's settings are not on ReShade's Home tab, where "No
   // effect files found" sends people looking in the wrong place (#336).
   if (multipass) log('multipassNext', { dlss: existing.some((file) => /^nvngx_dlss\.dll$/i.test(file.name)) ? 'yes' : 'no' });

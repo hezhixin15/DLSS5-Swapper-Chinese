@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const { spawn, execFileSync } = require('node:child_process');
 const protocol = require('../src/overlay-protocol');
 const { CONSUMER } = require('../src/core/renodx-release');
+const { configureRenoDx } = require('../src/core/feeder-config');
 const lock = require('../payload.lock.json');
 const root = path.resolve(__dirname, '..');
 const file = (...parts) => path.join(root, ...parts);
@@ -24,10 +25,13 @@ async function main() {
   try {
     fs.mkdirSync(profile);
     fs.writeFileSync(path.join(profile, 'overlay-bridge.endpoint'), secret);
-    fs.writeFileSync(path.join(dir, 'ReShade.ini'), [
-      '[RenoDX.DLSS5]', 'UiMode=modern', 'UiLanguage=zh-CN', 'EnableHooks=1', 'NeuralUplift=1',
+    const oldIni = [
+      '[RenoDX.DLSS5]', 'UiMode=modern', 'UiLanguage=zh-CN', 'EnableHooks=2', 'NeuralUplift=1',
       'NRLocalStructure=1', 'NRLocalTone=0.71', 'NRLookMode=0', 'NRLookTone=1', ''
-    ].join('\n'));
+    ].join('\n');
+    const configured = configureRenoDx(oldIni, { dx12 });
+    assert.equal(configured, dx12 ? oldIni.replace('EnableHooks=2', 'EnableHooks=1') : oldIni);
+    fs.writeFileSync(path.join(dir, 'ReShade.ini'), configured);
     function stage(source, target, hash) {
       const bytes = fs.readFileSync(file('payload', source));
       assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), hash);
@@ -119,11 +123,12 @@ async function main() {
     assert.ok(log.includes('NR_LAB_BRIDGE build=' + CONSUMER.version + ' active=1'));
     assert.ok(log.includes('NR_LAB_READBACK Structure Intensity=0.4300'));
     assert.ok(log.includes('NR_LAB_READBACK Large-scale tone=0.6400'));
-    assert.ok(!log.includes('EnableHooks=2: NGX hooks only'));
+    assert.equal(log.includes('EnableHooks=2: NGX hooks only'), !dx12);
+    if (dx12) assert.ok(!log.includes('card=streamline_setting'));
     assert.equal(connections, 2);
     assert.ok(updated, 'F8 must read back the edit after reopening');
     assert.ok(/^UiMode=modern$/m.test(ini), 'Home layout changed');
-    assert.match(ini, /^EnableHooks=1$/m);
+    assert.match(ini, dx12 ? /^EnableHooks=1$/m : /^EnableHooks=2$/m);
     assert.match(ini, /^NRLookMode=1$/m);
     assert.match(ini, /^NRLookTone=0\.64/m);
     assert.match(ini, /^NRLocalTone=0\.71/m);

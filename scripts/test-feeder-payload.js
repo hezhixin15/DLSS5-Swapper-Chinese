@@ -20,8 +20,11 @@ const { ensureDgVoodoo } = require('../src/core/runtime-components');
   source.feeder.dgVoodooDir = await ensureDgVoodoo(path.join(__dirname, '../vendor/runtime-tests'));
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'dlss5-payload-test-'));
   try {
-    for (const [bitness, api] of [[32, 'd3d8'], [32, 'd3d9'], [64, 'd3d9'], [32, 'dxgi'], [64, 'dxgi']]) {
-      const dir = path.join(temp, `${bitness}-${api}`);
+    for (const [bitness, api, apiLabel] of [
+      [32, 'd3d8'], [32, 'd3d9'], [64, 'd3d9'], [32, 'dxgi'],
+      [64, 'dxgi', 'DirectX 11'], [64, 'dxgi', 'DirectX 12']
+    ]) {
+      const dir = path.join(temp, `${bitness}-${apiLabel || api}`);
       fs.mkdirSync(dir);
       const exePath = path.join(dir, 'game.exe');
       fs.writeFileSync(exePath, 'Synthetic fixture; never executed');
@@ -31,12 +34,14 @@ const { ensureDgVoodoo } = require('../src/core/runtime-components');
       // Mimic the user's incorrectly installed ReShade DX9 proxy.
       if (api === 'd3d9') fs.copyFileSync(path.join(source.feeder.vulkanLayerDir, `ReShade${bitness}.dll`), path.join(dir, 'd3d9.dll'));
       if (api === 'd3d9') originals['d3d9.dll'] = fs.readFileSync(path.join(dir, 'd3d9.dll'));
-      const options = { gameDir: dir, exePath, api, bitness, route: 'feeder', source, setupRunner: () => { throw new Error('Headless setup must not be needed'); } };
+      const options = { gameDir: dir, exePath, api, apiLabel, bitness, route: 'feeder', source, setupRunner: () => { throw new Error('Headless setup must not be needed'); } };
       const manifest = await applySwap(options);
       // Repair an incorrectly sized helper ReShade left by an older install.
       if (bitness === 32) fs.copyFileSync(path.join(source.feeder.vulkanLayerDir, 'ReShade32.dll'), path.join(dir, 'host64/dxgi.dll'));
       await applySwap(options);
       assert.equal(manifest.feeder.version, require("../src/core/feeder-release").version);
+      const consumerIni = path.join(dir, bitness === 32 ? 'host64' : '.', 'ReShade.ini');
+      assert.equal(config.getIni(config.readText(consumerIni), 'RenoDX.DLSS5', 'EnableHooks'), apiLabel === 'DirectX 12' ? '1' : '2');
       assert.equal(pe.getBitness(path.join(dir, 'dxgi.dll')), bitness);
       assert.equal(pe.getBitness(path.join(dir, `dlss5-feed.addon${bitness}`)), bitness);
       if (api === 'd3d8' || api === 'd3d9') {
@@ -55,7 +60,7 @@ const { ensureDgVoodoo } = require('../src/core/runtime-components');
       for (const [name, bytes] of Object.entries(originals)) assert.equal(fs.readFileSync(path.join(dir, name)).equals(bytes), true, name);
       assert.equal(fs.existsSync(path.join(dir, 'host64')), false);
       assert.equal(fs.existsSync(path.join(dir, 'reshade-shaders')), false);
-      console.log(`PASS: real payload ${bitness}-bit ${api}, repeat install and original restore`);
+      console.log(`PASS: real payload ${bitness}-bit ${apiLabel || api}, repeat install and original restore`);
     }
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });

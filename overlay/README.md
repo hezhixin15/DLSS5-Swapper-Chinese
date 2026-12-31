@@ -129,20 +129,21 @@ reject add-ons. Native add-ons execute code: use trusted developers only.
 **RenoDX live** confirms a UI connection. To check actual neural rendering,
 look for `NR-VERDICT` with `state=ENGAGED` and increasing `evals` in ReShade.log.
 
-For native DX12 installs of GTA V Enhanced and Horizon Zero Dawn Remastered,
-the installer selects `EnableHooks=1` when it finds x64 `sl.common.dll` and
-`sl.dlss.dll` beside the executable. For other native DX12 games, reinstall
-after closing the game if RenoDX reports `card=streamline_setting`. The installer
-checks the latest session for that executable in the adjacent ReShade.log
-(up to 4 MiB). It looks for RenoDX's explicit recommendation to enable
-Streamline, zero DLSS calls and an unresolved warning.
+Every 64-bit DirectX 12 game using the generic RenoDX add-on gets
+`EnableHooks=1` on first install, on reinstall and when an older profile is
+loaded. This applies to both native DLSS and the in-process Feeder. It works
+without a previous log or a particular Streamline DLL layout. The effective
+renderer selection takes precedence over auto-detection. DX11 and the separate
+Feeder host keep their previous behavior.
 
-Only missing values and `EnableHooks=2` are changed. The installation log
-shows `renodxStreamline` when the setting changes. To apply the fix manually,
-close the game, set `EnableHooks=1` under `[RenoDX.DLSS5]` in ReShade.ini
-beside the game executable and restart. Enable DLSS in the game and check
-the new ReShade.log for the rendering status above. If startup fails,
-restore the previous setting.
+Close the game and reapply the selected route to update an existing install.
+The installer changes missing, empty and NGX-only (`2`) values and preserves
+explicit safe mode (`0`). Look for `renodxStreamline` in the installation log
+when the setting changes. If auto-detection only shows DXGI for a game running
+in DX12, select DirectX 12 before applying. Enable DLSS in the game and verify
+the rendering status above. If a title fails at startup with Streamline hooks,
+restore the previous value under `[RenoDX.DLSS5]` in the game's ReShade.ini
+or restore the original files.
 
 After updating the app source, **close and restart the app** too: an
 already-running Electron process keeps the previous bridge code. The native
