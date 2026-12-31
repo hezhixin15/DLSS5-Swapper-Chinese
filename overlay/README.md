@@ -129,11 +129,20 @@ reject add-ons. Native add-ons execute code: use trusted developers only.
 **RenoDX live** confirms a UI connection. To check actual neural rendering,
 look for `NR-VERDICT` with `state=ENGAGED` and increasing `evals` in ReShade.log.
 
-For Horizon Zero Dawn Remastered, the native installer selects `EnableHooks=1`
-when it finds both x64 Streamline DLLs beside the executable and the setting
-is missing or set to 2. To update an existing installation without reinstalling,
-close the game, set `EnableHooks=1` in `[RenoDX.DLSS5]` in ReShade.ini and restart.
-If startup fails, restore the previous setting.
+For native DX12 installs of GTA V Enhanced and Horizon Zero Dawn Remastered,
+the installer selects `EnableHooks=1` when it finds x64 `sl.common.dll` and
+`sl.dlss.dll` beside the executable. For other native DX12 games, reinstall
+after closing the game if RenoDX reports `card=streamline_setting`. The installer
+checks the latest session for that executable in the adjacent ReShade.log
+(up to 4 MiB). It looks for RenoDX's explicit recommendation to enable
+Streamline, zero DLSS calls and an unresolved warning.
+
+Only missing values and `EnableHooks=2` are changed. The installation log
+shows `renodxStreamline` when the setting changes. To apply the fix manually,
+close the game, set `EnableHooks=1` under `[RenoDX.DLSS5]` in ReShade.ini
+beside the game executable and restart. Enable DLSS in the game and check
+the new ReShade.log for the rendering status above. If startup fails,
+restore the previous setting.
 
 After updating the app source, **close and restart the app** too: an
 already-running Electron process keeps the previous bridge code. The native

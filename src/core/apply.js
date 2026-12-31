@@ -666,16 +666,51 @@ async function enableAddonInIni(exeDir, addonName, log, gameDir, manifest) {
   }
 }
 
-// This title never enters the NGX exports in mode 2. Streamline DLLs alone
-// do not prove that other games need mode 1, which can break their startup.
-function needsStreamlineHooks(exePath, api, files = []) {
-  if (api !== 'dxgi' || path.basename(exePath).toLowerCase() !== 'horizonzerodawnremastered.exe') return false;
-  const dir = path.dirname(exePath);
-  return ['sl.common.dll', 'sl.dlss.dll'].every(name =>
-    files.some(file => file.bitness === 64 && relKey(file.path) === relKey(path.join(dir, name))));
+// A startup warning can clear once the player enables DLSS. Only use the
+// selected executable's latest session, with no successful neural evaluations.
+function logRequestsStreamline(exePath) {
+  const file = path.join(path.dirname(exePath), 'ReShade.log');
+  let text;
+  try {
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.size > 4 * 1024 * 1024) return false;
+    text = fs.readFileSync(file, 'utf8');
+  } catch { return false; }
+  const start = text.lastIndexOf("Initializing crosire's ReShade ");
+  if (start < 0) return false;
+  const session = text.slice(start);
+  const header = session.split('\n', 1)[0].toLowerCase();
+  if (!header.includes(" into '" + path.resolve(exePath).toLowerCase() + "'")) return false;
+
+  if (!session.includes('Set EnableHooks=1 in the [RenoDX.DLSS5]')) return false;
+  let warning = false, missedDx12 = false;
+  for (const line of session.split('\n')) {
+    if (line.includes('DLSS5 Generic: NR-VERDICT ')) {
+      if (/\bstate=ENGAGED\b|\b(?:seen|evals)=[1-9]|\bapi=d3d11\b/.test(line)) return false;
+      if (/\bapi=d3d12\b/.test(line) && /\bstate=NOT_ENGAGED\b/.test(line) &&
+          /\bseen=0\b/.test(line) && /\bevals=0\b/.test(line)) missedDx12 = true;
+    }
+    if (line.includes('DLSS5 Generic: NR-CARD ')) {
+      if (/\bcard=active\b/.test(line)) return false;
+      warning = /\bcard=streamline_setting\b/.test(line);
+    }
+  }
+  return missedDx12 && warning;
 }
 
-async function configureNativeRenoDx(exePath, addonName, gameDir, manifest, streamlineFiles) {
+// DX11 and DX12 share the dxgi proxy. Only the latter uses this repair.
+// Mode 1 can break startup in games that merely ship the Streamline SDK.
+function needsStreamlineHooks(exePath, game, scan) {
+  const label = game.apiLabel ?? scan.exeCandidates?.find(exe => relKey(exe.path) === relKey(exePath))?.apiLabel;
+  if (game.api !== 'dxgi' || label !== 'DirectX 12') return false;
+  const dir = path.dirname(exePath);
+  const known = ['horizonzerodawnremastered.exe', 'gta5_enhanced.exe'].includes(path.basename(exePath).toLowerCase());
+  const bundled = known && ['sl.common.dll', 'sl.dlss.dll'].every(name =>
+    scan.streamlineFiles?.some(file => file.bitness === 64 && relKey(file.path) === relKey(path.join(dir, name))));
+  return bundled || logRequestsStreamline(exePath);
+}
+
+async function configureNativeRenoDx(exePath, addonName, gameDir, manifest, scan, log) {
   if (addonName.toLowerCase() !== 'renodx-dlss5.addon64') return;
   const exeDir = path.dirname(exePath);
   const ini = path.join(exeDir, 'ReShade.ini');
@@ -687,10 +722,10 @@ async function configureNativeRenoDx(exePath, addonName, gameDir, manifest, stre
     next = feederConfig.setIni(next, section, 'UiMode', 'modern');
   }
   const hooks = feederConfig.getIni(text, section, 'EnableHooks');
-  if ((hooks === null || hooks === '2') && needsStreamlineHooks(exePath, manifest.game.api, streamlineFiles)) {
-    next = feederConfig.setIni(next, section, 'EnableHooks', '1');
-  }
+  const enableStreamline = (hooks === null || hooks === '2') && needsStreamlineHooks(exePath, manifest.game, scan);
+  if (enableStreamline) next = feederConfig.setIni(next, section, 'EnableHooks', '1');
   if (next !== text) await writeTracked(manifest, gameDir, ini, next, { kind: 'config' });
+  if (enableStreamline) log('renodxStreamline', { EnableHooks: 1 });
 }
 
 // Two RenoDX neural consumers in one folder is the fault 2.2.5 shipped: both
@@ -984,7 +1019,7 @@ async function applySwap(config, onLog) {
   // The file enabled is the file installed. This used to name source.addon,
   // which on the multipass route is not the add-on that was copied.
   if (addonName) await enableAddonInIni(exeDir, addonName, log, gameDir, manifest);
-  if (addonName && !multipass) await configureNativeRenoDx(exePath, addonName, gameDir, manifest, scan.streamlineFiles);
+  if (addonName && !multipass) await configureNativeRenoDx(exePath, addonName, gameDir, manifest, scan, log);
   // The multipass tool's settings are not on ReShade's Home tab, where "No
   // effect files found" sends people looking in the wrong place (#336).
   if (multipass) log('multipassNext', { dlss: existing.some((file) => /^nvngx_dlss\.dll$/i.test(file.name)) ? 'yes' : 'no' });
