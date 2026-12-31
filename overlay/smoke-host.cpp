@@ -3,6 +3,7 @@
 #include <d3d11.h>
 #include <cstdio>
 #include <vector>
+#include "smoke-input.hpp"
 
 LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM a, LPARAM b) { return DefWindowProcW(w, m, a, b); }
 bool screenshot(ID3D11Device *device, ID3D11DeviceContext *context, ID3D11Texture2D *back) {
@@ -35,8 +36,8 @@ int main() {
     // Load ReShade before creating this test process's device. Its ordinary
     // add-on loader and present hook must load/draw the overlay themselves.
     // This affects only this disposable process, not another game or registry.
-    HMODULE reshade = LoadLibraryExW(L"ReShade64.dll", nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
-    if (!reshade) { printf("ReShade load failed: %lu\n", GetLastError()); return 2; }
+    const smoke_input input;
+    if (!input.load_reshade()) { printf("ReShade load failed: %lu\n", GetLastError()); return 2; }
     DXGI_SWAP_CHAIN_DESC desc = {}; desc.BufferDesc.Width = 800; desc.BufferDesc.Height = 1200; desc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.SampleDesc.Count = 1; desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT; desc.BufferCount = 1; desc.OutputWindow = window; desc.Windowed = TRUE; desc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
     ID3D11Device *device = nullptr; ID3D11DeviceContext *context = nullptr; IDXGISwapChain *chain = nullptr;
@@ -46,6 +47,7 @@ int main() {
     bool captured = false;
     char live[2]; const int frames = GetEnvironmentVariableA("DLSS_LAB_SMOKE_LIVE", live, 2) ? 700 : 120;
     for (int frame = 0; frame < frames; ++frame) {
+        input.pump(window, frame);
         MSG message; while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&message); DispatchMessageW(&message); }
         const float color[] = {.055f, .075f, .085f, 1.f};
         context->OMSetRenderTargets(1, &rtv, nullptr); context->ClearRenderTargetView(rtv, color);

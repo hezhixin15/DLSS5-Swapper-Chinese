@@ -31,17 +31,18 @@ ReShade's font or widget theme. **Not NVIDIA's official overlay or SDK.**
 - Mouse clicks/drags and keyboard controls are forwarded through a bounded,
   local named pipe. Only changed frames are uploaded. **Keep DLSS 5 Swapper running**;
   one test game connects at a time. Closing the app disconnects the UI safely.
-- The installed overlay **automatically connects to the verified RenoDX
-  v4.7 build**; there is no connect button. Unsupported binaries remain refused.
-  Structure, global tone, NR on/off, character mask and skin structure use
+- The installed overlay **automatically connects to verified RenoDX builds**.
+  Structure, local tone, NR on/off, character mask and skin structure use
   RenoDX's original UI callback, with its actual ranges and live readback.
 - **A = Default, B = Natural, C = Cinematic** selects RenoDX's **NR Style**.
   These are style shortcuts, not separate NVIDIA AI models. Selection follows
   actual RenoDX readback, including changes made in its original window.
-- **More RenoDX Controls** replaces the unsupported demo object groups with
-  Overall/Local Tone, Diffuse White, Motion X/Y, UI Correction, Upscaling (WIP),
-  NR Preset and Depth Convention. Scroll inside this section. Its ranges and
-  choice labels come from the original callback, not guessed defaults.
+- **More RenoDX Controls** includes Overall Intensity, Diffuse White, Motion X/Y,
+  UI Correction, NR Preset and Depth Convention.
+  In RenoDX 7.0.0-rc8, turn on **Shape result** to reveal **Large-scale tone**.
+  It scales broad lighting changes in the rendered result. Local Tone still
+  controls the model's regional response independently. Older consumers keep
+  their own Global Tone control where supported.
 - Click a numeric value to type it; Enter commits. Ctrl+A, Backspace, Delete,
   digits, decimal points and minus signs work through the in-game input channel.
   Compact dropdowns render their popup inside the shared Chromium texture,
@@ -56,7 +57,7 @@ ReShade's font or widget theme. **Not NVIDIA's official overlay or SDK.**
 - Games → select a **64-bit DX11/DX12 executable** → **Feeder + Overlay** → Install.
   Restore originals before changing routes. Remove an older standalone
   overlay before installing this build. Keep the app open; press **F8** in-game.
-- Installs the verified Feeder 0.12.0 payload and supplied RenoDX v4.7, plus the
+- Installs the verified Feeder and RenoDX builds pinned in `src/core`, plus the
   overlay beside the actual executable. Main-app files are not modified.
   A failed installation rolls back through the file journal. Newly installed
   overlays join Restore originals; pre-existing standalone overlays do not.
@@ -79,17 +80,14 @@ ReShade's font or widget theme. **Not NVIDIA's official overlay or SDK.**
   of neural image quality or compatibility with every game. **32-bit/helper,
   Vulkan/OpenGL automatic installation and OptiScaler are not supported here.**
 
-Pinned Feeder binary: `066eec8c797df2d656f2ab2324278921b1dd6e9116c9945294f4a00f7fec608a`.
-[Upstream v0.12.0 configuration implementation](https://github.com/jlrouzies-fr/DLSS5-Feeder/blob/v0.12.0/src/dlss5-feed.cpp).
+See `src/core/feeder-release.js` for the Feeder version and file digests.
 
 ## RenoDX bridge details
 
-This is **not a supported public RenoDX API**. It is an experimental, version-specific
-adapter for the pinned `renodx-dlss5.addon64` v4.7, SHA-256:
-`d5adf82eb44b065f4c590ac91fe824bab07afea0eb9f994bde936710c8593952`.
-Other builds, missing modules, changed code signatures and unexpected ImGui
-tables are refused. Standalone overlay installation does not upgrade RenoDX;
-the explicit **Feeder + Overlay** game installation includes the pinned v4.7 build.
+The experimental adapter uses the private UI callback of the pinned
+`renodx-dlss5.addon64` builds in `renodx-ui-probe.hpp` (7.0.0-rc8, 6.5.3 and 4.7).
+It rejects other builds, missing modules, changed code signatures and unexpected
+ImGui tables. Standalone overlay installation leaves RenoDX in place.
 
 The adapter temporarily redirects **RenoDX's private ImGui table pointer** to a
 local copy while synchronously invoking its original panel callback, then
@@ -113,6 +111,9 @@ From the `app` folder, using its own Electron installation:
 npm start                 # Overlay section; no automatic library scan
 npm run overlay:prepare   # Official pinned SDK + checksum-verified portable Zig
 npm run overlay:build     # dist/overlay/dlss5-lab-overlay.addon64
+node scripts/test-renodx-bridge.js
+node scripts/test-renodx-bridge.js --dx12
+.\node_modules\.bin\electron.cmd scripts/test-renodx-tone-ui.js
 npm test
 npm run test:ui
 ```
@@ -125,8 +126,14 @@ directory, use that key and include the executable directory in its add-on
 search path. ReShade is not installed by this experiment. Anti-cheat games may
 reject add-ons. Native add-ons execute code: use trusted developers only.
 
-With the exact v4.7 already loaded, connection is automatic. **RenoDX live**
-confirms it; the status message explains unsupported or missing binaries.
+**RenoDX live** confirms a UI connection. To check actual neural rendering,
+look for `NR-VERDICT` with `state=ENGAGED` and increasing `evals` in ReShade.log.
+
+For Horizon Zero Dawn Remastered, the native installer selects `EnableHooks=1`
+when it finds both x64 Streamline DLLs beside the executable and the setting
+is missing or set to 2. To update an existing installation without reinstalling,
+close the game, set `EnableHooks=1` in `[RenoDX.DLSS5]` in ReShade.ini and restart.
+If startup fails, restore the previous setting.
 
 After updating the app source, **close and restart the app** too: an
 already-running Electron process keeps the previous bridge code. The native

@@ -26,11 +26,8 @@ struct controls {
     const imgui_function_table *original = nullptr;
     unsigned disabled = 0;
     std::vector<bool> disabled_stack;
-    // Matched by label, so a build that renames or drops one loses that control
-    // and keeps the rest: 6.x dropped "Enable Upscaling (WIP)", and 7.0 dropped
-    // "Global Tone Intensity" (the runtime stopped reading it). Local tone takes
-    // the top Tone slot on every build; global tone keeps its old slot for the
-    // builds that still have it.
+    // Keep the wire IDs and kinds stable. In 7.0 two retired slots carry
+    // result shaping and its broad lighting adjustment (not NRGlobalTone).
     std::array<field, 15> fields = {{
         {"Structure Intensity", 0}, {"Local Tone Intensity", 0},
         {"Enable DLSS Neural Rendering", 1}, {"Automatic / Character Mask", 1},
@@ -40,6 +37,14 @@ struct controls {
         {"NR UI Correction", 1}, {"Enable Upscaling (WIP)", 1},
         {"NR Preset", 4}, {"NR Style", 4}, {"Depth Convention", 4}
     }};
+    void select_build(HMODULE module) {
+        clear();
+        checked = module;
+        build = nr_probe::identify(module);
+        const bool shaping = build && strcmp(build->name, "7.0.0-rc8") == 0;
+        fields[6] = {shaping ? "Large-scale tone" : "Global Tone Intensity", 0};
+        fields[11] = {shaping ? "Shape result" : "Enable Upscaling (WIP)", 1};
+    }
     void clear() { active = false; for (auto &f : fields) { f.seen = f.pending = f.confirming = false; } }
     bool accept(uint32_t epoch, lab_live::command c) {
         if (c.epoch != epoch || !std::isfinite(c.value)) return false;
@@ -123,6 +128,7 @@ struct controls {
     // ImGui's own push/pop pairing intact - returning true for a header the
     // original refused would leave a TreePop without its TreeNode.
     static bool collapsing(const char *label, ImGuiTreeNodeFlags flags) {
+        current->original->SetNextItemOpen(true, ImGuiCond_Always);
         return current->original->CollapsingHeader(label, flags | ImGuiTreeNodeFlags_DefaultOpen);
     }
     static bool collapsing2(const char *label, bool *visible, ImGuiTreeNodeFlags flags) {
@@ -130,6 +136,12 @@ struct controls {
     }
     static bool tree_node(const char *label, ImGuiTreeNodeFlags flags) {
         return current->original->TreeNodeEx(label, flags | ImGuiTreeNodeFlags_DefaultOpen);
+    }
+    static bool tree_ex_v(const char *id, ImGuiTreeNodeFlags flags, const char *fmt, va_list args) {
+        // Only expand the hidden pass's limits group. The slider still obeys
+        // RenoDX's disabled scope until the user enables Shape result.
+        if (strcmp(id, "look_limits") == 0) current->original->SetNextItemOpen(true, ImGuiCond_Always);
+        return current->original->TreeNodeExV(id, flags, fmt, args);
     }
     // Which controls the hidden pass actually reached. A panel with nothing in
     // it is otherwise silent about why, and the answer is always one of: the
@@ -156,7 +168,7 @@ struct controls {
         if (!enabled) { clear(); reason = "Bridge is off"; return; }
         HMODULE module = GetModuleHandleW(L"renodx-dlss5.addon64");
         if (!module) { clear(); reason = "RenoDX is not loaded"; return; }
-        if (module != checked) { checked = module; build = nr_probe::identify(module); }
+        if (module != checked) select_build(module);
         if (!build) { clear(); reason = "Unsupported RenoDX binary; this build drives RenoDX 7.0.0-rc8, 6.5.3 and v4.7"; return; }
         auto base = reinterpret_cast<unsigned char *>(module);
         auto slot = reinterpret_cast<const imgui_function_table **>(base + build->slot);
@@ -177,17 +189,27 @@ struct controls {
         table.Combo = combo; table.Combo2 = combo2;
         table.BeginDisabled = begin_disabled; table.EndDisabled = end_disabled;
         table.CollapsingHeader = collapsing; table.CollapsingHeader2 = collapsing2; table.TreeNodeEx = tree_node;
+        table.TreeNodeExV = tree_ex_v;
         disabled = 0; disabled_stack.clear();
         for (auto &f : fields) f.seen = false;
-        // 7.0 gates its page behind BeginChild, which returns false for a child
-        // fully clipped off-screen; draw on-screen at zero alpha so the hidden
-        // pass stays invisible but is never culled.
-        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.0f);
-        ImGui::SetNextWindowPos(ImVec2(0, 0)); ImGui::SetNextWindowSize(ImVec2(600, 1000));
-        ImGui::Begin("##NRLabAdapter", nullptr, ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
+        // ImGui skips windows at zero alpha, including 7.0's ##nr_panel.
+        // Keep the child layout active while rounding style colors to 0/255.
+        constexpr float hidden_alpha = 0.001f;
+        static_assert(hidden_alpha > 0 && hidden_alpha * 255 < 0.5f);
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, hidden_alpha);
+        ImGui::SetNextWindowPos(ImVec2(0, 0));
+        ImGui::SetNextWindowSize(ImVec2(600, 1000));
+        const auto flags = ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings |
+            ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDecoration |
+            ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoFocusOnAppearing;
+        const bool visible = ImGui::Begin("##NRLabAdapter", nullptr, flags);
+        struct window_guard {
+            ~window_guard() { ImGui::End(); ImGui::PopStyleVar(1); }
+        } window;
+        if (!visible) { clear(); reason = "RenoDX controls unavailable"; return; }
         auto atomic_slot = reinterpret_cast<void *volatile *>(base + build->slot);
         if (InterlockedCompareExchangePointer(atomic_slot, &table, const_cast<imgui_function_table *>(original)) != original) {
-            ImGui::End(); ImGui::PopStyleVar(1); clear(); reason = "UI dispatch changed; bridge refused"; return;
+            clear(); reason = "UI dispatch changed; bridge refused"; return;
         }
         {
             volatile char *classic = build->classic_layout
@@ -206,7 +228,6 @@ struct controls {
             current = this;
             reinterpret_cast<void (*)(reshade::api::effect_runtime *)>(base + build->overlay)(runtime);
         }
-        ImGui::End(); ImGui::PopStyleVar(1);
         // Commands for a hidden/disabled control expire, never apply later.
         for (auto &f : fields) if (!f.seen) f.pending = f.confirming = false;
         active = fields[0].seen && fields[1].seen && fields[2].seen;

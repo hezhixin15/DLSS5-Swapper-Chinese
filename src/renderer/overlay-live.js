@@ -8,6 +8,8 @@ const OL_T = window.overlayText;
 const OL_TOOL_ZH = {
   'Structure Intensity': '结构强度',
   'Global Tone Intensity': '全局色调强度',
+  'Shape result': '调整结果',
+  'Large-scale tone': '大尺度色调',
   'Enable DLSS Neural Rendering': '启用 DLSS 神经渲染',
   'Automatic / Character Mask': '自动 / 角色遮罩',
   'Character/Skin Structure': '角色/皮肤结构',
@@ -63,9 +65,9 @@ window.mountOverlayLive = (root, { designOnly = false } = {}) => {
     ['Structure Intensity',0,1,0,2], ['Local Tone Intensity',0,1,0,2],
     ['Enable DLSS Neural Rendering',1,1,0,1], ['Automatic / Character Mask',1,1,0,1],
     ['Character/Skin Structure',0,1,-1,2], ['Overall Intensity',0,1,0,2],
-    ['Global Tone Intensity',0,1,0,2], ['Diffuse White (nits)',0,203,80,500],
+    ['Large-scale tone',0,1,0,2], ['Diffuse White (nits)',0,203,80,500],
     ['Motion Scale X Multiplier',0,1,-2,2], ['Motion Scale Y Multiplier',0,1,-2,2],
-    ['NR UI Correction',1,1,0,1], ['Enable Upscaling (WIP)',1,0,0,1],
+    ['NR UI Correction',1,1,0,1], ['Shape result',1,0,0,1],
     ['NR Preset',4,0,0,3,['Default','Preset #1','Preset #2','Preset #3']],
     ['NR Style',4,0,0,2,['Default','Natural','Cinematic']],
     ['Depth Convention',4,0,0,2,['Use game NGX flag','Force normal depth','Force inverted depth']]
@@ -80,7 +82,11 @@ window.mountOverlayLive = (root, { designOnly = false } = {}) => {
   root._overlayDispose = () => { lifetime.abort(); observer.disconnect(); };
   const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const send = (id, kind, value) => {
-    if (status === sample) { const t=[...sample.nrTools,...(sample.feedTools||[])].find(t=>t.id===id);if(t&&value>=t.min&&value<=t.max){t.value=value;update();}return; }
+    if (status === sample) {
+      const t = [...sample.nrTools, ...(sample.feedTools || [])].find(t => t.id === id);
+      if (t?.available && value >= t.min && value <= t.max) { t.value = value; update(); }
+      return;
+    }
     if (status) runtime?.setControl({ epoch: status.epoch, id, kind, value });
   };
   const closeChoices = except => root.querySelectorAll('.ol-dropdown').forEach(d => { if(d!==except) {d.querySelector('.ol-dropdown-menu').hidden=true;d.querySelector('.ol-dropdown-trigger').setAttribute('aria-expanded','false');} });
@@ -139,7 +145,29 @@ window.mountOverlayLive = (root, { designOnly = false } = {}) => {
     value.addEventListener('change', commit);
     value.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); value.blur(); } });
   }
+  // The 7.0 adapter reuses two retired slots. Pair the switch with its
+  // dependent slider in both views, without changing the command IDs.
+  function orderedNrTools() {
+    const tools = status?.nrTools || [];
+    const shape = tools.find(t => t.id === 112 && t.name === 'Shape result');
+    if (!shape) return tools;
+    return tools.flatMap(t => t === shape ? [] : t.id === 107 ? [shape, t] : [t]);
+  }
   function addTool(target, t) {
+    // Older add-ons still report retired controls as unavailable on RenoDX 7.
+    if (t.effect === 'RenoDX 7.0.0-rc8' && !t.available) {
+      if (t.id === 112 && t.name === 'Enable Upscaling (WIP)') return;
+      if (t.id === 107 && t.name === 'Global Tone Intensity') {
+        target.append(el('p', 'ol-live-note', OL_T('Update the in-game F8 add-on for Large-scale tone.',
+          'حدّث إضافة F8 داخل اللعبة لضبط النغمة واسعة النطاق.', '更新游戏内的 F8 插件后可调节大尺度色调。')));
+        return;
+      }
+    }
+    if (t.id === 107 && t.name === 'Large-scale tone') {
+      const group = el('div', 'ol-look-tone');
+      target.append(el('p', 'ol-live-note ol-tone-hint'), group);
+      target = group;
+    }
     // Feeder's signed tri-state values use the same compact dropdown widget.
     const feedChoices={306:['Auto','Force SDR','Force HDR'],307:['Auto','Normal','Inverted'],308:['Bilinear','FSR 1','DLSS SR (experimental)'],309:['Auto','Off','On']};
     if(feedChoices[t.id])t={...t,options:feedChoices[t.id],name:{306:'HDR contract',307:'Depth convention',308:'Work upscale',309:'HDR10 bridge'}[t.id]};
@@ -166,6 +194,10 @@ window.mountOverlayLive = (root, { designOnly = false } = {}) => {
       [panel.querySelector('.ol-master input'), 103], [panel.querySelector('.ol-badge input'), 50],
       [panel.querySelector('.ol-muted input[type=checkbox]'), 104],
       [panel.querySelector('#olMaskStructure'), 105]];
+    const tone = status?.nrTools?.find(t => t.id === 102);
+    if (tone?.name === 'Local Tone Intensity') {
+      panel.querySelector('#olTone').previousElementSibling.textContent = OL_T('Local Tone Intensity', 'شدة النبرة المحلية', '局部色调强度');
+    }
     for (const [input, id] of mapping) {
       input.dataset.liveId = id;
       input.addEventListener('input', () => send(id, input.type === 'range' ? 0 : 1, input.type === 'range' ? Number(input.value) : Number(input.checked)));
@@ -180,7 +212,7 @@ window.mountOverlayLive = (root, { designOnly = false } = {}) => {
     const extra = panel.querySelector('.ol-group').parentElement;
     extra.replaceChildren(el('h4', '', OL_T('MORE RENODX CONTROLS','المزيد من أدوات RENODX','更多 RENODX 控制项')));
     const tools = el('div', 'ol-additional'); extra.append(tools);
-    for (const t of status?.nrTools || []) if (![101, 102, 103, 104, 105, 114].includes(t.id)) addTool(tools, t);
+    for (const t of orderedNrTools()) if (![101, 102, 103, 104, 105, 114].includes(t.id)) addTool(tools, t);
     if (!status?.nrTools) tools.append(el('p', 'ol-live-note', OL_T('Restart DLSS 5 Swapper and connect the updated overlay to load RenoDX controls.','أعد تشغيل DLSS 5 Swapper واتصل بالأوفرلاي المحدّث لتحميل أدوات RenoDX.','请重启 DLSS 5 Swapper 并连接更新后的叠加层，以加载 RenoDX 控制项。')));
     const models = panel.querySelector('.ol-models');
     models.parentElement.querySelector('h4').textContent = OL_T('NR STYLE','نمط NR','NR 风格');
@@ -240,7 +272,7 @@ window.mountOverlayLive = (root, { designOnly = false } = {}) => {
     const add = t => addTool(tools, t);
     add({ id: 0, kind: 3, name: OL_T('ReShade shader effects','تأثيرات ReShade التظليلية','ReShade 着色器特效') });
     let previousEffect = '';
-    for (const t of [...(status?.nrAvailable ? status.nrTools : []), ...(status?.feedPresent ? status.feedTools : []), ...(status?.tools || [])]) {
+    for (const t of [...(status?.nrAvailable ? orderedNrTools() : []), ...(status?.feedPresent ? status.feedTools : []), ...(status?.tools || [])]) {
       if (t.effect !== previousEffect) { tools.append(el('h4', 'ol-live-effect', t.effect)); previousEffect = t.effect; }
       add(t);
     }
@@ -248,6 +280,19 @@ window.mountOverlayLive = (root, { designOnly = false } = {}) => {
     panel.append(el('footer', 'ol-live-hotkey', OL_T(`${root.dataset.overlayHotkey||'F8'}: show/hide · Drag header: move · Esc: close · Home: original tools`, `${root.dataset.overlayHotkey||'F8'}: إظهار/إخفاء · اسحب الترويسة: تحريك · Esc: إغلاق · Home: الأدوات الأصلية`, `${root.dataset.overlayHotkey||'F8'}：显示/隐藏 · 拖动页眉：移动 · Esc：关闭 · Home：原有工具`)));
   }
   function update() {
+    const group = root.querySelector('.ol-look-tone');
+    if (group) {
+      const shape = status.nrTools.find(t => t.id === 112);
+      const tone = status.nrTools.find(t => t.id === 107);
+      const enabled = status.nrAvailable && shape?.available && shape.value === 1;
+      if (status === sample) tone.available = enabled;
+      group.hidden = !enabled || !tone.available;
+      const hint = root.querySelector('.ol-tone-hint');
+      hint.hidden = !status.nrAvailable || !group.hidden;
+      hint.textContent = shape?.available && !enabled
+        ? OL_T('Turn on Shape result to adjust Large-scale tone.', 'فعّل تشكيل النتيجة لضبط النغمة واسعة النطاق.', '开启「调整结果」后，可调节大尺度色调。')
+        : OL_T('Large-scale tone is unavailable in RenoDX.', 'النغمة واسعة النطاق غير متاحة في RenoDX.', 'RenoDX 当前无法调节大尺度色调。');
+    }
     const note = root.querySelector('.ol-nr-status'); if (note) { note.textContent = nrNote(); note.hidden = !note.textContent; }
     const feedNote=root.querySelector('.ol-feed-status');if(feedNote)feedNote.textContent=status?.feedReason||'';
     for (const input of root.querySelectorAll('[data-live-id]')) {

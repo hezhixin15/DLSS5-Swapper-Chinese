@@ -4,6 +4,7 @@
 #include <dxgi1_4.h>
 #include <vector>
 #include <cstdio>
+#include "smoke-input.hpp"
 LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM a, LPARAM b) { return DefWindowProcW(w, m, a, b); }
 template<class T> void release(T *p) { if (p) p->Release(); }
 #define CHECK(call) if (FAILED(call)) { printf("DX12 failure at line %d\n", __LINE__); return 2; }
@@ -11,7 +12,8 @@ int main() {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     WNDCLASSW cls = {}; cls.lpfnWndProc = window_proc; cls.hInstance = GetModuleHandleW(nullptr); cls.lpszClassName = L"DLSSLabSmoke12"; RegisterClassW(&cls);
     HWND window = CreateWindowW(cls.lpszClassName, L"Lab isolated DX12", WS_OVERLAPPEDWINDOW, 0, 0, 850, 1240, nullptr, nullptr, cls.hInstance, nullptr);
-    if (!LoadLibraryExW(L"ReShade64.dll", nullptr, LOAD_WITH_ALTERED_SEARCH_PATH)) return 3;
+    const smoke_input input;
+    if (!input.load_reshade()) return 3;
     ID3D12Device *device = nullptr; CHECK(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), reinterpret_cast<void **>(&device)));
     ID3D12CommandQueue *queue = nullptr; D3D12_COMMAND_QUEUE_DESC q = {}; q.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
     CHECK(device->CreateCommandQueue(&q, __uuidof(ID3D12CommandQueue), reinterpret_cast<void **>(&queue)));
@@ -33,6 +35,7 @@ int main() {
     UINT last = 0;
     char live[2]; const int frames = GetEnvironmentVariableA("DLSS_LAB_SMOKE_LIVE", live, 2) ? 700 : 120;
     for (int frame = 0; frame < frames; ++frame) {
+        input.pump(window, frame);
         MSG message; while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&message); DispatchMessageW(&message); }
         CHECK(allocator->Reset()); CHECK(list->Reset(allocator, nullptr)); last = chain->GetCurrentBackBufferIndex();
         transition(backs[last], D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);

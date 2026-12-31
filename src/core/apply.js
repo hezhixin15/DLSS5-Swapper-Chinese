@@ -666,16 +666,31 @@ async function enableAddonInIni(exeDir, addonName, log, gameDir, manifest) {
   }
 }
 
-// RenoDX 7.0's modern layout carries its translations; the overlay bridge
-// flips to classic only for its hidden read. Write modern explicitly so a
-// game still holding classic from an earlier install leaves it again. Only the
-// generic consumer is bridged.
-async function configureRenoDxUiMode(exeDir, addonName, gameDir, manifest) {
-  if (addonName !== 'renodx-dlss5.addon64') return;
+// This title never enters the NGX exports in mode 2. Streamline DLLs alone
+// do not prove that other games need mode 1, which can break their startup.
+function needsStreamlineHooks(exePath, api, files = []) {
+  if (api !== 'dxgi' || path.basename(exePath).toLowerCase() !== 'horizonzerodawnremastered.exe') return false;
+  const dir = path.dirname(exePath);
+  return ['sl.common.dll', 'sl.dlss.dll'].every(name =>
+    files.some(file => file.bitness === 64 && relKey(file.path) === relKey(path.join(dir, name))));
+}
+
+async function configureNativeRenoDx(exePath, addonName, gameDir, manifest, streamlineFiles) {
+  if (addonName.toLowerCase() !== 'renodx-dlss5.addon64') return;
+  const exeDir = path.dirname(exePath);
   const ini = path.join(exeDir, 'ReShade.ini');
   const text = fs.existsSync(ini) ? feederConfig.readText(ini) : '';
-  if (feederConfig.getIni(text, 'RenoDX.DLSS5', 'UiMode') === 'modern') return;
-  await writeTracked(manifest, gameDir, ini, feederConfig.setIni(text, 'RenoDX.DLSS5', 'UiMode', 'modern'), { kind: 'config' });
+  const section = 'RenoDX.DLSS5';
+  let next = text;
+  // Home uses the localized layout. F8 temporarily uses the classic labels.
+  if (feederConfig.getIni(text, section, 'UiMode') !== 'modern') {
+    next = feederConfig.setIni(next, section, 'UiMode', 'modern');
+  }
+  const hooks = feederConfig.getIni(text, section, 'EnableHooks');
+  if ((hooks === null || hooks === '2') && needsStreamlineHooks(exePath, manifest.game.api, streamlineFiles)) {
+    next = feederConfig.setIni(next, section, 'EnableHooks', '1');
+  }
+  if (next !== text) await writeTracked(manifest, gameDir, ini, next, { kind: 'config' });
 }
 
 // Two RenoDX neural consumers in one folder is the fault 2.2.5 shipped: both
@@ -858,9 +873,6 @@ async function applySwap(config, onLog) {
       rememberAdded(manifest, rel);
     }
     await copyTracked(manifest, gameDir, addonSource, dest, { kind: 'addon' });
-    // The add-on's own settings are left to it, with one exception: the
-    // generic consumer's UI mode is pinned below so the visible panel stays
-    // localized while the F8 bridge can still read its labelled controls.
     log('addonInstalled', { name: addonName });
   }
 
@@ -972,7 +984,7 @@ async function applySwap(config, onLog) {
   // The file enabled is the file installed. This used to name source.addon,
   // which on the multipass route is not the add-on that was copied.
   if (addonName) await enableAddonInIni(exeDir, addonName, log, gameDir, manifest);
-  if (addonName) await configureRenoDxUiMode(exeDir, addonName, gameDir, manifest);
+  if (addonName && !multipass) await configureNativeRenoDx(exePath, addonName, gameDir, manifest, scan.streamlineFiles);
   // The multipass tool's settings are not on ReShade's Home tab, where "No
   // effect files found" sends people looking in the wrong place (#336).
   if (multipass) log('multipassNext', { dlss: existing.some((file) => /^nvngx_dlss\.dll$/i.test(file.name)) ? 'yes' : 'no' });
